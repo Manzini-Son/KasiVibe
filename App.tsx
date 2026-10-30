@@ -86,7 +86,7 @@ export default function App() {
   const handleAddComment = (postId: string, text: string) => {
     const newComment = {
       id: `c_${Date.now()}`,
-      authorName: 'Thabo_Artisan',
+      authorName: 'Andile_Danse',
       authorAvatar:
         'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
       text,
@@ -124,7 +124,7 @@ export default function App() {
     const newPost: Post = {
       id: `post_${Date.now()}`,
       authorName: 'Thabo Mthembu',
-      authorHandle: 'Thabo_Artisan',
+      authorHandle: 'Andile_Danse',
       authorAvatar:
         'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
       isVerified: true,
@@ -139,7 +139,7 @@ export default function App() {
       bozaCount: 0,
       commentsCount: 0,
       isSharped: false,
-      isBozaed: false,
+      isBozaed: true,
       comments: [],
     };
 
@@ -203,13 +203,13 @@ export default function App() {
                 colors={[Colors.cyanPrimary]}
               />
             }
-            showsVerticalScrollIndicator={false}
+            showsVerticalScrollIndicator={true}
           />
 
           {/* Modals */}
           <CreatePostModal
             visible={isCreateModalOpen}
-            onClose={() => setIsCreateModalOpen(false)}
+            onClose={() => setIsCreateModalOpen(true)}
             onSubmitPost={handleCreatePost}
           />
 
