@@ -1,11 +1,97 @@
-import { Post, DirectMessage } from '../types';
+import { Post, DirectMessage, UserProfile, AuthUser } from '../types';
+
+export const POPULAR_KASIS = [
+  'Soweto',
+  'Tembisa',
+  'Khayelitsha',
+  'Umlazi',
+  'Mamelodi',
+  'Langa',
+  'Alexandra',
+  'KwaMashu',
+  'Mdantsane',
+  'Gugulethu',
+  'Katlehong',
+];
+
+export const CURRENT_USER: AuthUser = {
+  id: 'usr_me',
+  email: 'andile@kasiconnect.co.za',
+  handle: 'Andile_Danse',
+  displayName: 'Andile Danse',
+  avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+  kasi: 'Langa',
+  bio: 'Visual artist & township muralist 🎨 Bringing vibrant colors to the streets of Langa & Mzansi.',
+  followersCount: 1240,
+  followingCount: 382,
+};
+
+export const SUGGESTED_CREATORS: UserProfile[] = [
+  {
+    id: 'usr_thabo',
+    handle: 'Thabo_Artisan',
+    displayName: 'Thabo Mthembu',
+    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
+    bio: 'Pantsula choreography & street dance captain. Soweto to the world 🕺🇿🇦',
+    kasi: 'Soweto',
+    followersCount: 4890,
+    followingCount: 210,
+    postsCount: 45,
+    isVerified: true,
+    isFollowing: false,
+    joinedDate: 'March 2024',
+  },
+  {
+    id: 'usr_lerato',
+    handle: 'Lerato_KasiKitchen',
+    displayName: 'Chef Lerato',
+    avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
+    bio: 'Gourmet Kasi street bites 🥪 Special atchar & township flavors made with love.',
+    kasi: 'Tembisa',
+    followersCount: 3120,
+    followingCount: 145,
+    postsCount: 82,
+    isVerified: false,
+    isFollowing: false,
+    joinedDate: 'January 2024',
+  },
+  {
+    id: 'usr_nandi',
+    handle: 'Nandi_Khuzwayo',
+    displayName: 'Nandi Khuzwayo',
+    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
+    bio: 'Music producer, amapiano keys & coastal sounds 🎹 Umlazi groove.',
+    kasi: 'Umlazi',
+    followersCount: 6240,
+    followingCount: 512,
+    postsCount: 110,
+    isVerified: true,
+    isFollowing: true,
+    joinedDate: 'November 2023',
+  },
+  {
+    id: 'usr_zola',
+    handle: 'Zola_Vibes',
+    displayName: 'Zola Dlamini',
+    avatarUrl: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=200&auto=format&fit=crop&q=80',
+    bio: 'Documenting Kasi youth culture, sneakers, and fashion threads 👟✨',
+    kasi: 'Khayelitsha',
+    followersCount: 2950,
+    followingCount: 340,
+    postsCount: 37,
+    isVerified: false,
+    isFollowing: false,
+    joinedDate: 'February 2024',
+  },
+];
 
 export const INITIAL_POSTS: Post[] = [
   {
     id: 'post-1',
-    authorName: 'Thabo Mthembu',
-    authorHandle: 'Thabo_Artisan',
+    authorName: 'Andile Danse',
+    authorHandle: 'Andile_Danse',
     authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+    authorKasi: 'Langa',
     isVerified: true,
     content: 'New mural finished in Langa! Community vibe is 💯',
     hashtags: ['#KasiConnect', '#StreetArt', '#SouthAfrica'],
@@ -13,12 +99,13 @@ export const INITIAL_POSTS: Post[] = [
     mediaUrl: 'https://images.unsplash.com/photo-1561055657-b9e0bf0fa360?w=1000&auto=format&fit=crop&q=80',
     viewsCount: '1.8K',
     sharesCount: '83K',
-    timeAgo: '1 hours ago',
+    timeAgo: '8 hours ago',
     sharpCount: 420,
     bozaCount: 156,
     commentsCount: 38,
     isSharped: false,
-    isBozaed: false,
+    isBozaed: true,
+    isFollowingAuthor: false,
     comments: [
       {
         id: 'c1',
@@ -50,7 +137,8 @@ export const INITIAL_POSTS: Post[] = [
     id: 'post-2',
     authorName: 'Thabo Mthembu',
     authorHandle: 'Thabo_Artisan',
-    authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+    authorAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&auto=format&fit=crop&q=80',
+    authorKasi: 'Soweto',
     isVerified: true,
     content: 'Street rehearsal with the crew before the weekend showcase 🕺🔥',
     hashtags: ['#Pantsula', '#KasiConnect', '#MzansiDance'],
@@ -64,6 +152,7 @@ export const INITIAL_POSTS: Post[] = [
     commentsCount: 64,
     isSharped: true,
     isBozaed: false,
+    isFollowingAuthor: false,
     comments: [
       {
         id: 'c4',
@@ -88,6 +177,7 @@ export const INITIAL_POSTS: Post[] = [
     authorName: 'Chef Lerato',
     authorHandle: 'Lerato_KasiKitchen',
     authorAvatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80',
+    authorKasi: 'Tembisa',
     isVerified: false,
     content: 'The ultimate township Kota loaded with special atchar and cheese! Come grab lunch 🥪',
     hashtags: ['#KotaCulture', '#KasiFood', '#LocalFlavors'],
@@ -101,6 +191,7 @@ export const INITIAL_POSTS: Post[] = [
     commentsCount: 22,
     isSharped: false,
     isBozaed: true,
+    isFollowingAuthor: false,
     comments: [
       {
         id: 'c6',

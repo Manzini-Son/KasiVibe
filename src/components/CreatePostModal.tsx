@@ -101,7 +101,12 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.scrollContent} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            style={styles.scrollContent}
+            showsVerticalScrollIndicator={true}
+            persistentScrollbar={true}
+            keyboardShouldPersistTaps="handled"
+          >
             {/* User Info Bar */}
             <View style={styles.authorBar}>
               <View style={styles.avatarBorder}>

@@ -11,6 +11,7 @@ import {
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Post } from '../types';
 import { Colors } from '../theme/colors';
+import { MlandeleButton } from './MlandeleButton';
 
 interface PostCardProps {
   post: Post;
@@ -18,6 +19,8 @@ interface PostCardProps {
   onToggleBoza: (postId: string) => void;
   onOpenComments: (post: Post) => void;
   onSelectHashtag?: (tag: string) => void;
+  onToggleFollow?: (authorHandle: string) => void;
+  onOpenAuthorProfile?: (authorHandle: string) => void;
 }
 
 export const PostCard: React.FC<PostCardProps> = ({
@@ -26,6 +29,8 @@ export const PostCard: React.FC<PostCardProps> = ({
   onToggleBoza,
   onOpenComments,
   onSelectHashtag,
+  onToggleFollow,
+  onOpenAuthorProfile,
 }) => {
   const [isPlayingVideo, setIsPlayingVideo] = useState(false);
 
@@ -56,7 +61,11 @@ export const PostCard: React.FC<PostCardProps> = ({
     <View style={styles.cardContainer}>
       {/* Post Author Header */}
       <View style={styles.headerRow}>
-        <View style={styles.authorInfo}>
+        <TouchableOpacity
+          style={styles.authorInfo}
+          onPress={() => onOpenAuthorProfile && onOpenAuthorProfile(post.authorHandle)}
+          activeOpacity={0.8}
+        >
           {/* Cyan Ring Avatar */}
           <View style={styles.avatarBorder}>
             <Image
@@ -65,18 +74,45 @@ export const PostCard: React.FC<PostCardProps> = ({
             />
           </View>
           <View style={styles.nameContainer}>
-            <Text style={styles.authorHandle}>{post.authorHandle}</Text>
+            <View style={styles.handleRow}>
+              <Text style={styles.authorHandle}>{post.authorHandle}</Text>
+              {post.isVerified && (
+                <MaterialCommunityIcons
+                  name="check-decagram"
+                  size={14}
+                  color={Colors.cyanPrimary}
+                  style={styles.verifiedIcon}
+                />
+              )}
+            </View>
+            {post.authorKasi ? (
+              <View style={styles.kasiPill}>
+                <Ionicons name="location-sharp" size={10} color={Colors.accentGold} />
+                <Text style={styles.kasiPillText}>{post.authorKasi}</Text>
+              </View>
+            ) : null}
           </View>
-        </View>
-
-        {/* More Options */}
-        <TouchableOpacity
-          onPress={handleMoreOptions}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          style={styles.moreButton}
-        >
-          <Feather name="more-horizontal" size={18} color={Colors.textSecondary} />
         </TouchableOpacity>
+
+        <View style={styles.headerActions}>
+          {onToggleFollow && (
+            <MlandeleButton
+              isFollowing={!!post.isFollowingAuthor}
+              onToggle={() => onToggleFollow(post.authorHandle)}
+              size="sm"
+              style={styles.mlandeleBtn}
+            />
+          )}
+
+          {/* More Options */}
+          <TouchableOpacity
+            onPress={handleMoreOptions}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={styles.moreButton}
+          >
+            <Feather name="more-horizontal" size={18} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Caption Content */}
@@ -140,65 +176,68 @@ export const PostCard: React.FC<PostCardProps> = ({
           <TouchableOpacity
             style={[styles.statItem, { marginLeft: 16 }]}
             onPress={handleShare}
-            activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="arrow-redo-outline" size={15} color={Colors.textSecondary} />
+            <Ionicons name="paper-plane-outline" size={14} color={Colors.textSecondary} />
             <Text style={styles.statValue}>{post.sharesCount}</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Timestamp */}
         <Text style={styles.timeAgoText}>{post.timeAgo}</Text>
       </View>
 
-      {/* Action Buttons Row: Sharp, Comment, Boza */}
+      {/* Action Row: Sharp, Comment, Boza */}
       <View style={styles.actionRow}>
-        {/* Sharp Button */}
+        {/* Sharp Reaction Button */}
         <TouchableOpacity
           style={[
             styles.actionButton,
             styles.sharpButton,
             post.isSharped && styles.activeButton,
           ]}
+          activeOpacity={0.75}
           onPress={() => onToggleSharp(post.id)}
-          activeOpacity={0.85}
         >
-          <Ionicons name="thumbs-up" size={16} color={Colors.buttonTextDark} />
+          <Ionicons
+            name="flash"
+            size={16}
+            color={post.isSharped ? '#FFFFFF' : Colors.buttonTextDark}
+          />
           <Text style={styles.actionButtonText}>
-            Sharp{post.isSharped ? ' ✓' : ''}
+            {post.isSharped ? 'Sharped' : 'Sharp'} {post.sharpCount > 0 ? `(${post.sharpCount})` : ''}
           </Text>
         </TouchableOpacity>
 
-        {/* Comment Button */}
+        {/* Comment Modal Launcher */}
         <TouchableOpacity
           style={[styles.actionButton, styles.commentButton]}
+          activeOpacity={0.75}
           onPress={() => onOpenComments(post)}
-          activeOpacity={0.85}
         >
           <Ionicons
-            name="chatbubble-outline"
+            name="chatbubble-ellipses"
             size={18}
             color={Colors.buttonTextDark}
           />
         </TouchableOpacity>
 
-        {/* Boza Button */}
+        {/* Boza Reaction Button */}
         <TouchableOpacity
           style={[
             styles.actionButton,
             styles.bozaButton,
             post.isBozaed && styles.activeButton,
           ]}
+          activeOpacity={0.75}
           onPress={() => onToggleBoza(post.id)}
-          activeOpacity={0.85}
         >
           <MaterialCommunityIcons
             name="fire"
             size={19}
-            color={Colors.buttonTextDark}
+            color={post.isBozaed ? '#FFFFFF' : Colors.buttonTextDark}
           />
           <Text style={styles.actionButtonText}>
-            Boza{post.isBozaed ? ' 🔥' : ''}
+            {post.isBozaed ? 'Boza!' : 'Boza'} {post.bozaCount > 0 ? `(${post.bozaCount})` : ''}
           </Text>
         </TouchableOpacity>
       </View>
@@ -210,46 +249,77 @@ const styles = StyleSheet.create({
   cardContainer: {
     backgroundColor: Colors.cardBackground,
     borderRadius: 16,
-    marginHorizontal: 12,
-    marginBottom: 14,
-    padding: 12,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
+    padding: 14,
+    marginHorizontal: 12,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 4,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
   authorInfo: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
   },
   avatarBorder: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 2,
-    borderColor: Colors.cyanPrimary,
-    padding: 1,
-    alignItems: 'center',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    padding: 2,
+    backgroundColor: Colors.cyanPrimary,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   avatarImage: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.inputBackground,
+    width: '100%',
+    height: '100%',
+    borderRadius: 19,
   },
   nameContainer: {
     marginLeft: 10,
+    justifyContent: 'center',
+  },
+  handleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   authorHandle: {
     color: Colors.textPrimary,
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: -0.2,
+  },
+  verifiedIcon: {
+    marginLeft: 4,
+  },
+  kasiPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  kasiPillText: {
+    color: Colors.accentGold,
+    fontSize: 11,
+    fontWeight: '600',
+    marginLeft: 3,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mlandeleBtn: {
+    marginRight: 4,
   },
   moreButton: {
     padding: 4,
@@ -269,7 +339,7 @@ const styles = StyleSheet.create({
   },
   mediaContainer: {
     width: '100%',
-    height: 220,
+    height: 240,
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',

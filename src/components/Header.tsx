@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { KasiLogo } from './KasiLogo';
@@ -10,6 +10,8 @@ interface HeaderProps {
   onOpenMessages: () => void;
   activeTab: 'HOME' | 'TRENDING' | 'EXPLORE';
   onSelectTab: (tab: 'HOME' | 'TRENDING' | 'EXPLORE') => void;
+  onOpenProfile?: () => void;
+  currentUserAvatar?: string;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -18,20 +20,38 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenMessages,
   activeTab,
   onSelectTab,
+  onOpenProfile,
+  currentUserAvatar,
 }) => {
   return (
     <View style={styles.container}>
       {/* Top Action Row */}
       <View style={styles.topRow}>
-        {/* Yellow/Gold Plus Button */}
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={onOpenCreatePost}
-          activeOpacity={0.8}
-          accessibilityLabel="Create Post"
-        >
-          <Feather name="plus" size={24} color={Colors.buttonTextDark} />
-        </TouchableOpacity>
+        {/* Left: User Profile Avatar or Plus Button */}
+        <View style={styles.leftActionGroup}>
+          <TouchableOpacity
+            style={styles.addButton}
+            onPress={onOpenCreatePost}
+            activeOpacity={0.8}
+            accessibilityLabel="Create Post"
+          >
+            <Feather name="plus" size={22} color={Colors.buttonTextDark} />
+          </TouchableOpacity>
+
+          {onOpenProfile && (
+            <TouchableOpacity
+              style={styles.profileAvatarButton}
+              onPress={onOpenProfile}
+              activeOpacity={0.8}
+            >
+              {currentUserAvatar ? (
+                <Image source={{ uri: currentUserAvatar }} style={styles.avatarImg} />
+              ) : (
+                <Feather name="user" size={18} color={Colors.cyanPrimary} />
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
 
         {/* Center KasiConnect Logo */}
         <View style={styles.logoWrapper}>
@@ -43,12 +63,12 @@ export const Header: React.FC<HeaderProps> = ({
           style={styles.messagesButton}
           onPress={onOpenMessages}
           activeOpacity={0.7}
-          accessibilityLabel="Messages"
+          accessibilityLabel="Mail"
         >
           <View style={styles.paperPlaneContainer}>
             <Ionicons
               name="paper-plane-sharp"
-              size={24}
+              size={22}
               color={Colors.cyanPrimary}
               style={styles.planeIcon}
             />
@@ -65,21 +85,22 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Navigation Sub-header / Tabs */}
       <View style={styles.tabContainer}>
-        <TouchableOpacity
-          style={styles.tabItem}
-          onPress={() => onSelectTab('HOME')}
-          activeOpacity={0.8}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === 'HOME' && styles.activeTabText,
-            ]}
-          >
-            HOME
-          </Text>
-          {activeTab === 'HOME' && <View style={styles.tabIndicator} />}
-        </TouchableOpacity>
+        {(['HOME', 'TRENDING', 'EXPLORE'] as const).map((tab) => {
+          const isActive = activeTab === tab;
+          return (
+            <TouchableOpacity
+              key={tab}
+              style={styles.tabItem}
+              onPress={() => onSelectTab(tab)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.tabText, isActive && styles.activeTabText]}>
+                {tab}
+              </Text>
+              {isActive && <View style={styles.tabIndicator} />}
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -88,8 +109,8 @@ export const Header: React.FC<HeaderProps> = ({
 const styles = StyleSheet.create({
   container: {
     backgroundColor: Colors.background,
-    paddingTop: 10,
-    paddingBottom: 4,
+    paddingTop: 8,
+    paddingBottom: 2,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255, 255, 255, 0.05)',
   },
@@ -98,11 +119,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    height: 52,
+    height: 48,
+  },
+  leftActionGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   addButton: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: 9,
     backgroundColor: Colors.accentGold,
     alignItems: 'center',
@@ -113,20 +139,35 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  profileAvatarButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: Colors.cyanPrimary,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1E232F',
+  },
+  avatarImg: {
+    width: '100%',
+    height: '100%',
+  },
   logoWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   messagesButton: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   paperPlaneContainer: {
     position: 'relative',
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -152,31 +193,32 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   tabContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
-    paddingBottom: 4,
+    marginTop: 4,
+    gap: 16,
   },
   tabItem: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   tabText: {
     color: Colors.textSecondary,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
-    letterSpacing: 1.2,
+    letterSpacing: 1,
   },
   activeTabText: {
     color: Colors.cyanPrimary,
   },
   tabIndicator: {
-    width: 36,
+    width: 28,
     height: 2.5,
     backgroundColor: Colors.cyanPrimary,
     borderRadius: 2,
-    marginTop: 3,
+    marginTop: 4,
   },
 });

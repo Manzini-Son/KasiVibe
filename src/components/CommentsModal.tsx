@@ -111,6 +111,8 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             keyExtractor={(item) => item.id}
             renderItem={renderCommentItem}
             contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={true}
+            persistentScrollbar={true}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Feather name="message-circle" size={36} color={Colors.textMuted} />

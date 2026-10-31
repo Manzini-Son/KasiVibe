@@ -64,7 +64,7 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.titleGroup}>
-              <Text style={styles.title}>Direct Messages</Text>
+              <Text style={styles.title}>Mail</Text>
               <View style={styles.countBadge}>
                 <Text style={styles.countText}>{messages.length}</Text>
               </View>
@@ -88,6 +88,8 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
             keyExtractor={(item) => item.id}
             renderItem={renderMessageItem}
             contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={true}
+            persistentScrollbar={true}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Feather name="inbox" size={40} color={Colors.textMuted} />
