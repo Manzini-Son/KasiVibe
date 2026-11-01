@@ -9,11 +9,14 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { POPULAR_KASIS } from '../data/mockPosts';
 import { AuthUser } from '../types';
+import { AutocompleteDropdown } from './AutocompleteDropdown';
+import { takePhotoWithCamera, pickImageFromGallery } from '../utils/mediaPicker';
 
 interface AuthModalProps {
   visible: boolean;
@@ -32,16 +35,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [handle, setHandle] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [selectedCountry, setSelectedCountry] = useState('South Africa');
   const [selectedKasi, setSelectedKasi] = useState('Soweto');
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Take photo with camera
+  const handleCameraPhoto = async () => {
+    const res = await takePhotoWithCamera();
+    if (!res.cancelled && res.uri) {
+      setAvatarUri(res.uri);
+    }
+  };
+
+  // Pick photo from gallery
+  const handleGalleryPhoto = async () => {
+    const res = await pickImageFromGallery(true);
+    if (!res.cancelled && res.uri) {
+      setAvatarUri(res.uri);
+    }
+  };
 
   // Password strength check
   const getPasswordStrength = () => {
     if (!password) return { text: '', color: 'transparent', score: 0 };
     if (password.length < 6) return { text: 'Weak', color: '#FF4757', score: 1 };
     if (password.length < 10) return { text: 'Good', color: '#FFA502', score: 2 };
-    return { text: 'Strong (Argon2-Ready)', color: '#2ED573', score: 3 };
+    return { text: 'Strong', color: '#2ED573', score: 3 };
   };
 
   const strength = getPasswordStrength();
@@ -66,7 +87,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setIsLoading(true);
 
-    // Complete account creation and pass new user to application
     setTimeout(() => {
       setIsLoading(false);
       const cleanHandle = handle.replace(/^@/, '').trim() || email.split('@')[0];
@@ -76,16 +96,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         handle: cleanHandle,
         displayName: displayName.trim() || cleanHandle,
         avatarUrl:
+          avatarUri ||
           'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
         kasi: selectedKasi,
-        bio: `Loving the vibe in ${selectedKasi} 📍🇿🇦`,
+        country: selectedCountry,
+        bio: `Community creator from ${selectedKasi}, ${selectedCountry} 📍🇿🇦`,
         followersCount: 0,
         followingCount: 0,
       };
 
       onSuccess(newUser);
       onClose();
-    }, 600);
+    }, 500);
   };
 
   return (
@@ -104,7 +126,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <View style={styles.header}>
             <View>
               <Text style={styles.title}>
-                {mode === 'SIGN_UP' ? 'Create Account' : 'Sign In'}
+                {mode === 'SIGN_UP' ? 'Sign Up' : 'Sign In'}
               </Text>
               <Text style={styles.subtitle}>
                 {mode === 'SIGN_UP'
@@ -117,7 +139,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Mode Tabs */}
+          {/* Mode Switch Tabs */}
           <View style={styles.tabRow}>
             <TouchableOpacity
               style={[styles.tab, mode === 'SIGN_UP' && styles.activeTab]}
@@ -143,7 +165,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Scrollable Form Container with Always-Visible Scrollbar */}
+          {/* Form Scroll Container */}
           <ScrollView
             style={styles.formScroll}
             contentContainerStyle={styles.formScrollContent}
@@ -153,26 +175,82 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           >
             {mode === 'SIGN_UP' && (
               <>
+                {/* Profile Picture Upload Section */}
+                <Text style={styles.label}>Profile Picture (Optional)</Text>
+                <View style={styles.avatarSection}>
+                  <View style={styles.avatarPreviewWrapper}>
+                    {avatarUri ? (
+                      <Image source={{ uri: avatarUri }} style={styles.avatarPreview} />
+                    ) : (
+                      <View style={styles.avatarPlaceholder}>
+                        <Feather name="user" size={32} color={Colors.cyanPrimary} />
+                      </View>
+                    )}
+                  </View>
+
+                  <View style={styles.avatarActionButtons}>
+                    <TouchableOpacity
+                      style={styles.avatarBtn}
+                      onPress={handleCameraPhoto}
+                      activeOpacity={0.8}
+                    >
+                      <Feather name="camera" size={15} color={Colors.cyanPrimary} />
+                      <Text style={styles.avatarBtnText}>Camera</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.avatarBtn}
+                      onPress={handleGalleryPhoto}
+                      activeOpacity={0.8}
+                    >
+                      <Feather name="image" size={15} color={Colors.cyanPrimary} />
+                      <Text style={styles.avatarBtnText}>Gallery</Text>
+                    </TouchableOpacity>
+
+                    {avatarUri && (
+                      <TouchableOpacity
+                        style={[styles.avatarBtn, styles.avatarRemoveBtn]}
+                        onPress={() => setAvatarUri(null)}
+                      >
+                        <Feather name="trash-2" size={14} color="#FF4757" />
+                        <Text style={[styles.avatarBtnText, { color: '#FF4757' }]}>Remove</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+
+                {/* Display Name */}
                 <Text style={styles.label}>Display Name</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="e.g. Sipho Ndlovu"
+                  placeholder="Your full name"
                   placeholderTextColor={Colors.textMuted}
                   value={displayName}
                   onChangeText={setDisplayName}
                 />
 
+                {/* Handle / Username */}
                 <Text style={styles.label}>Handle / Username</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="@sipho_kasi"
+                  placeholder="username (e.g. thabo_kasi)"
                   placeholderTextColor={Colors.textMuted}
                   value={handle}
                   onChangeText={setHandle}
                   autoCapitalize="none"
                 />
 
-                <Text style={styles.label}>Your Kasi (Location)</Text>
+                {/* Country with Alphabetical Autocomplete Dropdown */}
+                <AutocompleteDropdown
+                  label="Country"
+                  value={selectedCountry}
+                  placeholder="Type to search country (e.g. Sou -> South Africa)..."
+                  onChangeText={setSelectedCountry}
+                  onSelectCountry={(c) => setSelectedCountry(c.name)}
+                />
+
+                {/* Township / Location */}
+                <Text style={styles.label}>Township / City (Location)</Text>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={true}
@@ -199,10 +277,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </>
             )}
 
+            {/* Email Address */}
             <Text style={styles.label}>Email Address</Text>
             <TextInput
               style={styles.input}
-              placeholder="name@kasiconnect.co.za"
+              placeholder="Enter email address"
               placeholderTextColor={Colors.textMuted}
               value={email}
               onChangeText={setEmail}
@@ -210,11 +289,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               autoCapitalize="none"
             />
 
+            {/* Password */}
             <Text style={styles.label}>Password</Text>
             <View style={styles.passwordContainer}>
               <TextInput
                 style={styles.passwordInput}
-                placeholder="••••••••••••"
+                placeholder="Enter secure password"
                 placeholderTextColor={Colors.textMuted}
                 value={password}
                 onChangeText={setPassword}
@@ -267,15 +347,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <View style={styles.securityNotice}>
               <Ionicons name="shield-checkmark" size={18} color={Colors.cyanPrimary} />
               <View style={styles.securityTextContainer}>
-                <Text style={styles.securityTitle}>Password Leak Protection</Text>
+                <Text style={styles.securityTitle}>Secure Account Encryption</Text>
                 <Text style={styles.securityDesc}>
-                  Your password is encrypted with one-way salted hashing (Argon2 / Bcrypt). Even if the
-                  database was intercepted, nobody can reverse-engineer or view your password.
+                  Your password is encrypted with one-way salted hashing. Your credentials and data
+                  remain private and secured.
                 </Text>
               </View>
             </View>
 
-            {/* Prominent Error Box right above Submit button */}
+            {/* Error Message */}
             {errorMessage ? (
               <View style={styles.errorBox}>
                 <Feather name="alert-circle" size={16} color="#FF4757" />
@@ -283,7 +363,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </View>
             ) : null}
 
-            {/* Action Submit Button */}
+            {/* Submit Button */}
             <TouchableOpacity
               style={[styles.submitButton, isLoading && styles.submitButtonDisabled]}
               onPress={handleSubmit}
@@ -292,9 +372,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             >
               <Text style={styles.submitText}>
                 {isLoading
-                  ? 'Creating profile...'
+                  ? 'Processing...'
                   : mode === 'SIGN_UP'
-                  ? 'Create Account'
+                  ? 'Sign Up'
                   : 'Sign In'}
               </Text>
             </TouchableOpacity>
@@ -308,17 +388,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.82)',
+    backgroundColor: 'rgba(0, 0, 0, 0.85)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16,
   },
   modalCard: {
     width: '100%',
-    maxWidth: 500,
-    maxHeight: '90%',
+    maxWidth: 520,
+    maxHeight: '92%',
     backgroundColor: '#13151B',
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#232834',
     padding: 22,
@@ -354,7 +434,7 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 9,
     alignItems: 'center',
     borderRadius: 8,
   },
@@ -368,6 +448,7 @@ const styles = StyleSheet.create({
   },
   activeTabText: {
     color: '#000',
+    fontWeight: '800',
   },
   formScroll: {
     flexShrink: 1,
@@ -375,6 +456,62 @@ const styles = StyleSheet.create({
   formScrollContent: {
     paddingRight: 6,
     paddingBottom: 20,
+  },
+  avatarSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#181B24',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#262D3D',
+  },
+  avatarPreviewWrapper: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: Colors.cyanPrimary,
+    marginRight: 14,
+  },
+  avatarPreview: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarPlaceholder: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#1F2432',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarActionButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    flex: 1,
+  },
+  avatarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 229, 255, 0.12)',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.4)',
+    gap: 6,
+  },
+  avatarRemoveBtn: {
+    backgroundColor: 'rgba(255, 71, 87, 0.1)',
+    borderColor: 'rgba(255, 71, 87, 0.4)',
+  },
+  avatarBtnText: {
+    color: Colors.cyanPrimary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   errorBox: {
     flexDirection: 'row',
@@ -397,9 +534,11 @@ const styles = StyleSheet.create({
   label: {
     color: Colors.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     marginBottom: 6,
     marginTop: 10,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   input: {
     backgroundColor: '#1B1E27',
@@ -410,9 +549,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 14,
+    marginBottom: 4,
   },
   kasiScroll: {
-    marginBottom: 6,
+    marginBottom: 10,
     paddingBottom: 4,
   },
   kasiChip: {
@@ -444,6 +584,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#282F3E',
+    marginBottom: 4,
   },
   passwordInput: {
     flex: 1,
@@ -508,7 +649,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
+    marginTop: 12,
     marginBottom: 8,
   },
   submitButtonDisabled: {

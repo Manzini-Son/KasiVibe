@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
 import { Colors } from './src/theme/colors';
 import {
   INITIAL_POSTS,
@@ -21,13 +22,14 @@ import {
 import { Post, DirectMessage, UserProfile, AuthUser } from './src/types';
 import { Header } from './src/components/Header';
 import { PostCard } from './src/components/PostCard';
-import { CreatePostModal } from './src/components/CreatePostModal';
+import { CreatePostModal, NewPostData } from './src/components/CreatePostModal';
 import { CommentsModal } from './src/components/CommentsModal';
 import { MessagesModal } from './src/components/MessagesModal';
 import { AuthModal } from './src/components/AuthModal';
 import { ProfileModal } from './src/components/ProfileModal';
 import { DesktopSidebar } from './src/components/DesktopSidebar';
 import { DesktopWidgets } from './src/components/DesktopWidgets';
+import { getSuggestedProfilesByEngagement } from './src/utils/engagement';
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
@@ -40,11 +42,12 @@ export default function App() {
   // App State
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(CURRENT_USER);
   const [posts, setPosts] = useState<Post[]>(INITIAL_POSTS);
-  const [suggestedCreators, setSuggestedCreators] = useState<UserProfile[]>(SUGGESTED_CREATORS);
+  const [allProfiles, setAllProfiles] = useState<UserProfile[]>(SUGGESTED_CREATORS);
   const [messages, setMessages] = useState<DirectMessage[]>(MOCK_MESSAGES);
   const [activeTab, setActiveTab] = useState<'HOME' | 'TRENDING' | 'EXPLORE'>('HOME');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Modal States
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -53,6 +56,16 @@ export default function App() {
   const [activeCommentPost, setActiveCommentPost] = useState<Post | null>(null);
   const [viewedProfile, setViewedProfile] = useState<UserProfile | AuthUser | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+
+  // Dynamic Suggested Profiles: Ranked strictly by engagement (reactions, followers, posts)
+  const dynamicallySuggestedCreators = useMemo(() => {
+    return getSuggestedProfilesByEngagement(
+      allProfiles,
+      posts,
+      currentUser ? currentUser.handle : undefined,
+      5
+    );
+  }, [allProfiles, posts, currentUser]);
 
   // Unread messages count for badges
   const unreadCount = useMemo(() => {
@@ -113,8 +126,8 @@ export default function App() {
       })
     );
 
-    // 2. Update suggested creators
-    setSuggestedCreators((prevCreators) =>
+    // 2. Update creator profiles list
+    setAllProfiles((prevCreators) =>
       prevCreators.map((c) => {
         if (c.handle === identifier || c.id === identifier) {
           const nextState = !c.isFollowing;
@@ -161,7 +174,7 @@ export default function App() {
       return;
     }
 
-    const creator = suggestedCreators.find((c) => c.handle === authorHandle);
+    const creator = allProfiles.find((c) => c.handle === authorHandle);
     if (creator) {
       handleOpenProfile(creator);
       return;
@@ -177,6 +190,7 @@ export default function App() {
         avatarUrl: post.authorAvatar,
         bio: `Township creator sharing moments on KasiConnect 📍🇿🇦`,
         kasi: post.authorKasi || 'South Africa',
+        country: post.authorCountry || 'South Africa',
         followersCount: 820,
         followingCount: 190,
         postsCount: 12,
@@ -188,12 +202,49 @@ export default function App() {
     }
   };
 
-  // Update Current User Bio / Kasi
-  const handleUpdateBio = (newBio: string, newKasi: string) => {
+  // Update Profile (Bio, Kasi, Country, Display Name, Avatar)
+  const handleUpdateProfile = (updatedData: {
+    bio: string;
+    kasi: string;
+    country?: string;
+    displayName?: string;
+    avatarUrl?: string;
+  }) => {
     if (currentUser) {
-      const updated = { ...currentUser, bio: newBio, kasi: newKasi };
-      setCurrentUser(updated);
-      setViewedProfile(updated);
+      const updatedUser: AuthUser = {
+        ...currentUser,
+        bio: updatedData.bio,
+        kasi: updatedData.kasi,
+        country: updatedData.country || currentUser.country,
+        displayName: updatedData.displayName || currentUser.displayName,
+        avatarUrl: updatedData.avatarUrl || currentUser.avatarUrl,
+      };
+
+      setCurrentUser(updatedUser);
+      setViewedProfile(updatedUser);
+
+      // Update in allProfiles
+      setAllProfiles((prev) =>
+        prev.map((p) => (p.handle === currentUser.handle ? { ...p, ...updatedUser } : p))
+      );
+
+      // Update any posts created by currentUser
+      if (updatedData.avatarUrl || updatedData.displayName || updatedData.kasi) {
+        setPosts((prevPosts) =>
+          prevPosts.map((p) => {
+            if (p.authorHandle === currentUser.handle) {
+              return {
+                ...p,
+                authorAvatar: updatedData.avatarUrl || p.authorAvatar,
+                authorName: updatedData.displayName || p.authorName,
+                authorKasi: updatedData.kasi || p.authorKasi,
+                authorCountry: updatedData.country || p.authorCountry,
+              };
+            }
+            return p;
+          })
+        );
+      }
     }
   };
 
@@ -203,10 +254,34 @@ export default function App() {
     setIsProfileModalOpen(false);
   };
 
-  // Auth Success: automatically activate and display their new profile
+  // Auth Success: register new user and display profile
   const handleAuthSuccess = (newUser: AuthUser) => {
     setCurrentUser(newUser);
     setViewedProfile(newUser);
+
+    // Register user profile into allProfiles
+    setAllProfiles((prev) => {
+      if (prev.some((p) => p.handle.toLowerCase() === newUser.handle.toLowerCase())) {
+        return prev;
+      }
+      return [
+        {
+          id: newUser.id,
+          handle: newUser.handle,
+          displayName: newUser.displayName,
+          avatarUrl: newUser.avatarUrl,
+          bio: newUser.bio,
+          kasi: newUser.kasi,
+          country: newUser.country,
+          followersCount: newUser.followersCount,
+          followingCount: newUser.followingCount,
+          postsCount: 0,
+          joinedDate: 'Just now',
+        },
+        ...prev,
+      ];
+    });
+
     setIsProfileModalOpen(true);
   };
 
@@ -242,26 +317,24 @@ export default function App() {
     );
   };
 
-  // Create New Post
-  const handleCreatePost = (
-    content: string,
-    hashtags: string[],
-    mediaUrl: string,
-    mediaType: 'image' | 'video'
-  ) => {
+  // Create New Post supporting multi-format combinations: Text, Images, Videos, Links
+  const handleCreatePost = (postData: NewPostData) => {
     const newPost: Post = {
       id: `post_${Date.now()}`,
-      authorName: currentUser ? currentUser.displayName : 'Andile Danse',
-      authorHandle: currentUser ? currentUser.handle : 'Andile_Danse',
+      authorName: currentUser ? currentUser.displayName : 'Community Creator',
+      authorHandle: currentUser ? currentUser.handle : 'kasi_creator',
       authorAvatar: currentUser
         ? currentUser.avatarUrl
         : 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-      authorKasi: currentUser ? currentUser.kasi : 'Langa',
+      authorKasi: currentUser ? currentUser.kasi : 'Soweto',
+      authorCountry: currentUser?.country || 'South Africa',
       isVerified: true,
-      content,
-      hashtags,
-      mediaType,
-      mediaUrl,
+      content: postData.content,
+      hashtags: postData.hashtags,
+      mediaType: postData.mediaType || 'none',
+      mediaUrl: postData.mediaUrl,
+      linkUrl: postData.linkUrl,
+      linkTitle: postData.linkTitle,
       viewsCount: '1',
       sharesCount: '0',
       timeAgo: 'Just now',
@@ -282,22 +355,35 @@ export default function App() {
     setMessages((prev) => prev.map((m) => ({ ...m, unread: false })));
   };
 
-  // Filter posts based on active tab and hashtag filter
+  // Filter posts based on active tab, hashtag filter, and search query
   const filteredPosts = useMemo(() => {
     let result = posts;
 
     if (activeTab === 'TRENDING') {
       result = [...posts].sort((a, b) => b.sharpCount + b.bozaCount - (a.sharpCount + a.bozaCount));
     } else if (activeTab === 'EXPLORE') {
-      result = [...posts].filter((p) => p.mediaType === 'image');
+      result = [...posts].filter((p) => p.mediaType === 'image' || p.mediaType === 'video');
     }
 
     if (selectedTagFilter) {
       result = result.filter((p) => p.hashtags.includes(selectedTagFilter));
     }
 
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(
+        (p) =>
+          p.content?.toLowerCase().includes(q) ||
+          p.authorName.toLowerCase().includes(q) ||
+          p.authorHandle.toLowerCase().includes(q) ||
+          p.hashtags.some((t) => t.toLowerCase().includes(q)) ||
+          p.linkUrl?.toLowerCase().includes(q) ||
+          p.linkTitle?.toLowerCase().includes(q)
+      );
+    }
+
     return result;
-  }, [posts, activeTab, selectedTagFilter]);
+  }, [posts, activeTab, selectedTagFilter, searchQuery]);
 
   // Posts belonging to currently viewed profile in modal
   const viewedUserPosts = useMemo(() => {
@@ -345,12 +431,23 @@ export default function App() {
                 />
               )}
 
-              {/* Active Tag Filter Pill */}
-              {selectedTagFilter && (
+              {/* Active Filter Indicators */}
+              {(selectedTagFilter || searchQuery) && (
                 <View style={styles.filterBar}>
-                  <Text style={styles.filterText}>Filtering: {selectedTagFilter}</Text>
-                  <TouchableOpacity onPress={() => setSelectedTagFilter(null)}>
-                    <Text style={styles.clearFilterText}>Clear Filter</Text>
+                  <Text style={styles.filterText}>
+                    {selectedTagFilter ? `Tag: ${selectedTagFilter}` : ''}
+                    {selectedTagFilter && searchQuery ? ' • ' : ''}
+                    {searchQuery ? `Search: "${searchQuery}"` : ''}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedTagFilter(null);
+                      setSearchQuery('');
+                    }}
+                    style={styles.clearFilterBtn}
+                  >
+                    <Feather name="x" size={14} color="#FFF" style={{ marginRight: 4 }} />
+                    <Text style={styles.clearFilterText}>Clear</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -384,14 +481,16 @@ export default function App() {
               />
             </View>
 
-            {/* Desktop Right Widgets Column (Tucks away when screen shrinks) */}
+            {/* Desktop Right Widgets Column */}
             {isDesktop && (
               <DesktopWidgets
-                suggestedUsers={suggestedCreators}
+                suggestedUsers={dynamicallySuggestedCreators}
                 onToggleFollow={handleToggleFollow}
                 onOpenUserProfile={handleOpenProfile}
                 selectedTagFilter={selectedTagFilter}
                 onSelectTag={setSelectedTagFilter}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
               />
             )}
           </View>
@@ -399,6 +498,7 @@ export default function App() {
           {/* Modals */}
           <CreatePostModal
             visible={isCreateModalOpen}
+            currentUser={currentUser}
             onClose={() => setIsCreateModalOpen(false)}
             onSubmitPost={handleCreatePost}
           />
@@ -430,7 +530,7 @@ export default function App() {
             userPosts={viewedUserPosts}
             onClose={() => setIsProfileModalOpen(false)}
             onToggleFollow={handleToggleFollow}
-            onUpdateBio={handleUpdateBio}
+            onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}
           />
         </SafeAreaView>
@@ -489,6 +589,10 @@ const styles = StyleSheet.create({
     color: Colors.cyanPrimary,
     fontWeight: '700',
     fontSize: 13,
+  },
+  clearFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   clearFilterText: {
     color: '#FFF',

@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Alert,
   Share,
+  Linking,
 } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Post } from '../types';
@@ -36,12 +37,20 @@ export const PostCard: React.FC<PostCardProps> = ({
 
   const handleShare = async () => {
     try {
+      const shareText = `${post.content || 'Check out this post'} by @${post.authorHandle} on KasiConnect! ${post.linkUrl || ''}`;
       await Share.share({
-        message: `${post.content} - Check out this post by @${post.authorHandle} on KasiConnect!`,
+        message: shareText.trim(),
       });
     } catch {
       // ignore
     }
+  };
+
+  const handleOpenLink = () => {
+    if (!post.linkUrl) return;
+    Linking.openURL(post.linkUrl).catch(() => {
+      Alert.alert('Unable to Open Link', post.linkUrl);
+    });
   };
 
   const handleMoreOptions = () => {
@@ -49,13 +58,26 @@ export const PostCard: React.FC<PostCardProps> = ({
       `Post by @${post.authorHandle}`,
       'Choose an action',
       [
-        { text: 'Copy Link', onPress: () => Alert.alert('Copied!', 'Link copied to clipboard') },
+        {
+          text: 'Copy Link',
+          onPress: () => {
+            if (post.linkUrl) {
+              Alert.alert('Copied!', post.linkUrl);
+            } else {
+              Alert.alert('Copied!', `https://kasiconnect.co.za/post/${post.id}`);
+            }
+          },
+        },
         { text: 'Report Post', style: 'destructive', onPress: () => Alert.alert('Reported', 'Thank you for keeping KasiConnect safe') },
         { text: 'Cancel', style: 'cancel' },
       ],
       { cancelable: true }
     );
   };
+
+  const hasMedia = !!post.mediaUrl && post.mediaType !== 'none';
+  const hasLink = !!post.linkUrl;
+  const hasContent = !!post.content;
 
   return (
     <View style={styles.cardContainer}>
@@ -88,7 +110,10 @@ export const PostCard: React.FC<PostCardProps> = ({
             {post.authorKasi ? (
               <View style={styles.kasiPill}>
                 <Ionicons name="location-sharp" size={10} color={Colors.accentGold} />
-                <Text style={styles.kasiPillText}>{post.authorKasi}</Text>
+                <Text style={styles.kasiPillText}>
+                  {post.authorKasi}
+                  {post.authorCountry ? `, ${post.authorCountry}` : ''}
+                </Text>
               </View>
             ) : null}
           </View>
@@ -115,10 +140,87 @@ export const PostCard: React.FC<PostCardProps> = ({
         </View>
       </View>
 
-      {/* Caption Content */}
-      <View style={styles.captionContainer}>
-        <Text style={styles.captionText}>
-          {post.content}{' '}
+      {/* Caption Content (Text) */}
+      {hasContent && (
+        <View style={styles.captionContainer}>
+          <Text style={styles.captionText}>
+            {post.content}{' '}
+            {post.hashtags.map((tag, idx) => (
+              <Text
+                key={idx}
+                style={styles.hashtagText}
+                onPress={() => onSelectHashtag && onSelectHashtag(tag)}
+              >
+                {tag}{' '}
+              </Text>
+            ))}
+          </Text>
+        </View>
+      )}
+
+      {/* Attached Media: Image or Video */}
+      {hasMedia && (
+        <View style={styles.mediaContainer}>
+          <Image
+            source={{ uri: post.mediaUrl }}
+            style={styles.mediaImage}
+            resizeMode="cover"
+          />
+
+          {/* Video Play Overlay */}
+          {post.mediaType === 'video' && (
+            <TouchableOpacity
+              style={styles.playOverlay}
+              activeOpacity={0.8}
+              onPress={() => setIsPlayingVideo(!isPlayingVideo)}
+            >
+              <View style={styles.playButtonCircle}>
+                <Ionicons
+                  name={isPlayingVideo ? 'pause' : 'play'}
+                  size={28}
+                  color="#FFFFFF"
+                  style={!isPlayingVideo ? { marginLeft: 3 } : undefined}
+                />
+              </View>
+              <View style={styles.playingIndicator}>
+                <Text style={styles.playingText}>
+                  {isPlayingVideo ? 'Playing preview • Tap to pause' : 'Video • Tap to play'}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* Attached Link Card (can combine with video, image, or text) */}
+      {hasLink && (
+        <TouchableOpacity
+          style={styles.linkCard}
+          onPress={handleOpenLink}
+          activeOpacity={0.8}
+        >
+          <View style={styles.linkCardLeft}>
+            <View style={styles.linkIconCircle}>
+              <Feather name="link-2" size={16} color={Colors.cyanPrimary} />
+            </View>
+            <View style={styles.linkMeta}>
+              {post.linkTitle ? (
+                <Text style={styles.linkTitle} numberOfLines={1}>
+                  {post.linkTitle}
+                </Text>
+              ) : null}
+              <Text style={styles.linkUrl} numberOfLines={1}>
+                {post.linkUrl}
+              </Text>
+            </View>
+          </View>
+          <Feather name="external-link" size={16} color={Colors.cyanPrimary} />
+        </TouchableOpacity>
+      )}
+
+      {/* Only hashtags if there was no caption */}
+      {!hasContent && post.hashtags && post.hashtags.length > 0 && (
+        <View style={styles.hashtagOnlyContainer}>
           {post.hashtags.map((tag, idx) => (
             <Text
               key={idx}
@@ -128,40 +230,8 @@ export const PostCard: React.FC<PostCardProps> = ({
               {tag}{' '}
             </Text>
           ))}
-        </Text>
-      </View>
-
-      {/* Media: Image or Video */}
-      <View style={styles.mediaContainer}>
-        <Image
-          source={{ uri: post.mediaUrl }}
-          style={styles.mediaImage}
-          resizeMode="cover"
-        />
-
-        {/* Video Play Overlay */}
-        {post.mediaType === 'video' && (
-          <TouchableOpacity
-            style={styles.playOverlay}
-            activeOpacity={0.8}
-            onPress={() => setIsPlayingVideo(!isPlayingVideo)}
-          >
-            <View style={styles.playButtonCircle}>
-              <Ionicons
-                name={isPlayingVideo ? 'pause' : 'play'}
-                size={28}
-                color="#FFFFFF"
-                style={!isPlayingVideo ? { marginLeft: 3 } : undefined}
-              />
-            </View>
-            {isPlayingVideo && (
-              <View style={styles.playingIndicator}>
-                <Text style={styles.playingText}>Playing video preview • Tap to pause</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
 
       {/* Stats Line: Views, Shares, Time */}
       <View style={styles.statsRow}>
@@ -264,7 +334,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 12,
   },
   authorInfo: {
     flexDirection: 'row',
@@ -272,18 +342,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   avatarBorder: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    padding: 2,
-    backgroundColor: Colors.cyanPrimary,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: Colors.cyanPrimary,
+    padding: 1.5,
+    backgroundColor: Colors.cardBackground,
   },
   avatarImage: {
     width: '100%',
     height: '100%',
-    borderRadius: 19,
+    borderRadius: 20,
   },
   nameContainer: {
     marginLeft: 10,
@@ -295,9 +365,8 @@ const styles = StyleSheet.create({
   },
   authorHandle: {
     color: Colors.textPrimary,
-    fontSize: 14,
     fontWeight: '700',
-    letterSpacing: -0.2,
+    fontSize: 14,
   },
   verifiedIcon: {
     marginLeft: 4,
@@ -305,33 +374,39 @@ const styles = StyleSheet.create({
   kasiPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: 'rgba(255, 215, 0, 0.1)',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
     marginTop: 2,
+    gap: 3,
   },
   kasiPillText: {
     color: Colors.accentGold,
-    fontSize: 11,
-    fontWeight: '600',
-    marginLeft: 3,
+    fontSize: 10,
+    fontWeight: '700',
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
   },
   mlandeleBtn: {
-    marginRight: 4,
+    marginRight: 6,
   },
   moreButton: {
     padding: 4,
   },
   captionContainer: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   captionText: {
     color: Colors.textPrimary,
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 20,
-    fontWeight: '400',
+  },
+  hashtagOnlyContainer: {
+    marginBottom: 10,
   },
   hashtagText: {
     color: Colors.cyanPrimary,
@@ -339,11 +414,12 @@ const styles = StyleSheet.create({
   },
   mediaContainer: {
     width: '100%',
-    height: 240,
+    height: 300,
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#121418',
+    backgroundColor: '#000',
+    marginBottom: 10,
   },
   mediaImage: {
     width: '100%',
@@ -382,11 +458,50 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
   },
+  linkCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#121620',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.35)',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+  },
+  linkCardLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+  },
+  linkIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 229, 255, 0.12)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  linkMeta: {
+    flex: 1,
+  },
+  linkTitle: {
+    color: '#FFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  linkUrl: {
+    color: Colors.cyanPrimary,
+    fontSize: 11.5,
+    marginTop: 1,
+  },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 10,
+    marginTop: 6,
     marginBottom: 10,
     paddingHorizontal: 4,
   },

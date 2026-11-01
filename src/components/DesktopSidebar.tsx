@@ -146,7 +146,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             activeOpacity={0.8}
           >
             <MaterialCommunityIcons name="account-key-outline" size={18} color={Colors.cyanPrimary} />
-            <Text style={styles.authButtonText}>Ngena / Bhalisa</Text>
+            <Text style={styles.authButtonText}>Sign Up / Sign In</Text>
           </TouchableOpacity>
         )}
       </View>

@@ -8,11 +8,14 @@ import {
   StyleSheet,
   ScrollView,
   TextInput,
+  Alert,
 } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { UserProfile, AuthUser, Post } from '../types';
 import { MlandeleButton } from './MlandeleButton';
+import { AutocompleteDropdown } from './AutocompleteDropdown';
+import { takePhotoWithCamera, pickImageFromGallery } from '../utils/mediaPicker';
 
 interface ProfileModalProps {
   visible: boolean;
@@ -21,6 +24,13 @@ interface ProfileModalProps {
   userPosts: Post[];
   onClose: () => void;
   onToggleFollow?: (userId: string) => void;
+  onUpdateProfile?: (updatedData: {
+    bio: string;
+    kasi: string;
+    country?: string;
+    displayName?: string;
+    avatarUrl?: string;
+  }) => void;
   onUpdateBio?: (newBio: string, newKasi: string) => void;
   onSignOut?: () => void;
 }
@@ -32,12 +42,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   userPosts,
   onClose,
   onToggleFollow,
+  onUpdateProfile,
   onUpdateBio,
   onSignOut,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [bioInput, setBioInput] = useState(user?.bio || '');
   const [kasiInput, setKasiInput] = useState(user?.kasi || 'Soweto');
+  const [countryInput, setCountryInput] = useState(user?.country || 'South Africa');
+  const [displayNameInput, setDisplayNameInput] = useState(user?.displayName || '');
+  const [showAvatarOptions, setShowAvatarOptions] = useState(false);
 
   if (!user) return null;
 
@@ -46,10 +60,49 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const followingCount = user.followingCount || 0;
 
   const handleSaveProfile = () => {
-    if (onUpdateBio) {
-      onUpdateBio(bioInput, kasiInput);
+    if (onUpdateProfile) {
+      onUpdateProfile({
+        bio: bioInput.trim(),
+        kasi: kasiInput.trim(),
+        country: countryInput.trim(),
+        displayName: displayNameInput.trim() || user.displayName,
+      });
+    } else if (onUpdateBio) {
+      onUpdateBio(bioInput.trim(), kasiInput.trim());
     }
     setIsEditing(false);
+  };
+
+  // Upload/Update avatar from Camera
+  const handleUploadCamera = async () => {
+    setShowAvatarOptions(false);
+    const res = await takePhotoWithCamera();
+    if (!res.cancelled && res.uri) {
+      if (onUpdateProfile) {
+        onUpdateProfile({
+          bio: user.bio,
+          kasi: user.kasi,
+          country: user.country,
+          avatarUrl: res.uri,
+        });
+      }
+    }
+  };
+
+  // Upload/Update avatar from Gallery
+  const handleUploadGallery = async () => {
+    setShowAvatarOptions(false);
+    const res = await pickImageFromGallery(true);
+    if (!res.cancelled && res.uri) {
+      if (onUpdateProfile) {
+        onUpdateProfile({
+          bio: user.bio,
+          kasi: user.kasi,
+          country: user.country,
+          avatarUrl: res.uri,
+        });
+      }
+    }
   };
 
   return (
@@ -81,8 +134,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
             {/* Avatar & Action Row */}
             <View style={styles.avatarRow}>
-              <View style={styles.avatarBorder}>
-                <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
+              <View style={styles.avatarWrapper}>
+                <View style={styles.avatarBorder}>
+                  <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
+                </View>
+
+                {/* Camera / Upload Badge for Current User */}
+                {isCurrentUser && (
+                  <TouchableOpacity
+                    style={styles.avatarUploadBadge}
+                    onPress={() => setShowAvatarOptions(!showAvatarOptions)}
+                    activeOpacity={0.8}
+                    accessibilityLabel="Change profile picture"
+                  >
+                    <Feather name="camera" size={14} color="#000" />
+                  </TouchableOpacity>
+                )}
               </View>
 
               <View style={styles.actionButtons}>
@@ -96,6 +163,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         } else {
                           setBioInput(user.bio || '');
                           setKasiInput(user.kasi || 'Soweto');
+                          setCountryInput(user.country || 'South Africa');
+                          setDisplayNameInput(user.displayName || '');
                           setIsEditing(true);
                         }
                       }}
@@ -112,7 +181,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     </TouchableOpacity>
 
                     {onSignOut && (
-                      <TouchableOpacity style={styles.signOutBtn} onPress={onSignOut}>
+                      <TouchableOpacity
+                        style={styles.signOutBtn}
+                        onPress={onSignOut}
+                        accessibilityLabel="Sign out"
+                      >
                         <Feather name="log-out" size={14} color="#FF4757" />
                       </TouchableOpacity>
                     )}
@@ -129,34 +202,61 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </View>
             </View>
 
+            {/* Avatar Options Sheet Popup */}
+            {showAvatarOptions && isCurrentUser && (
+              <View style={styles.avatarOptionsBox}>
+                <Text style={styles.avatarOptionsTitle}>Update Profile Picture</Text>
+                <View style={styles.avatarOptionsRow}>
+                  <TouchableOpacity
+                    style={styles.avatarOptionBtn}
+                    onPress={handleUploadCamera}
+                  >
+                    <Feather name="camera" size={16} color={Colors.cyanPrimary} />
+                    <Text style={styles.avatarOptionText}>Take Photo</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.avatarOptionBtn}
+                    onPress={handleUploadGallery}
+                  >
+                    <Feather name="image" size={16} color={Colors.cyanPrimary} />
+                    <Text style={styles.avatarOptionText}>Upload from Gallery</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.avatarOptionBtn, styles.avatarCancelBtn]}
+                    onPress={() => setShowAvatarOptions(false)}
+                  >
+                    <Feather name="x" size={14} color={Colors.textSecondary} />
+                    <Text style={styles.avatarCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
             {/* Profile Info */}
             <View style={styles.profileDetails}>
-              <View style={styles.nameRow}>
-                <Text style={styles.displayName}>{user.displayName}</Text>
-                {'isVerified' in user && user.isVerified && (
-                  <MaterialCommunityIcons
-                    name="check-decagram"
-                    size={18}
-                    color={Colors.cyanPrimary}
-                    style={{ marginLeft: 6 }}
-                  />
-                )}
-              </View>
-
-              <Text style={styles.handle}>@{user.handle}</Text>
-
-              {/* Kasi Badge */}
-              <View style={styles.kasiBadge}>
-                <Ionicons name="location-sharp" size={13} color={Colors.accentGold} />
-                <Text style={styles.kasiBadgeText}>
-                  {isEditing ? 'Editing location' : `${user.kasi}, South Africa`}
-                </Text>
-              </View>
-
-              {/* Bio */}
               {isEditing ? (
                 <View style={styles.editForm}>
-                  <Text style={styles.editLabel}>Township / Location:</Text>
+                  <Text style={styles.editLabel}>Display Name</Text>
+                  <TextInput
+                    style={styles.editInput}
+                    value={displayNameInput}
+                    onChangeText={setDisplayNameInput}
+                    placeholder="Your Name"
+                    placeholderTextColor={Colors.textMuted}
+                  />
+
+                  {/* Country Autocomplete Dropdown */}
+                  <AutocompleteDropdown
+                    label="Country"
+                    value={countryInput}
+                    placeholder="Search country (e.g. Sou -> South Africa)..."
+                    onChangeText={setCountryInput}
+                    onSelectCountry={(c) => setCountryInput(c.name)}
+                  />
+
+                  <Text style={styles.editLabel}>Township / City (Location)</Text>
                   <TextInput
                     style={styles.editInput}
                     value={kasiInput}
@@ -165,7 +265,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     placeholderTextColor={Colors.textMuted}
                   />
 
-                  <Text style={styles.editLabel}>Bio:</Text>
+                  <Text style={styles.editLabel}>Bio</Text>
                   <TextInput
                     style={[styles.editInput, styles.editTextArea]}
                     value={bioInput}
@@ -176,7 +276,34 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   />
                 </View>
               ) : (
-                <Text style={styles.bioText}>{user.bio || 'Proud member of KasiConnect 🇿🇦'}</Text>
+                <>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.displayName}>{user.displayName}</Text>
+                    {'isVerified' in user && user.isVerified && (
+                      <MaterialCommunityIcons
+                        name="check-decagram"
+                        size={18}
+                        color={Colors.cyanPrimary}
+                        style={{ marginLeft: 6 }}
+                      />
+                    )}
+                  </View>
+
+                  <Text style={styles.handle}>@{user.handle}</Text>
+
+                  {/* Location Badge */}
+                  <View style={styles.kasiBadge}>
+                    <Ionicons name="location-sharp" size={13} color={Colors.accentGold} />
+                    <Text style={styles.kasiBadgeText}>
+                      {user.kasi}
+                      {user.country ? `, ${user.country}` : ', South Africa'}
+                    </Text>
+                  </View>
+
+                  <Text style={styles.bioText}>
+                    {user.bio || 'Proud member of KasiConnect 🇿🇦'}
+                  </Text>
+                </>
               )}
 
               {/* Follower Stats */}
@@ -207,11 +334,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 ) : (
                   userPosts.map((post) => (
                     <View key={post.id} style={styles.postSnippet}>
-                      <Image source={{ uri: post.mediaUrl }} style={styles.snippetImage} />
+                      {post.mediaUrl ? (
+                        <Image source={{ uri: post.mediaUrl }} style={styles.snippetImage} />
+                      ) : (
+                        <View style={styles.snippetNoImage}>
+                          <Ionicons name="document-text-outline" size={24} color={Colors.cyanPrimary} />
+                        </View>
+                      )}
                       <View style={styles.snippetInfo}>
                         <Text style={styles.snippetContent} numberOfLines={2}>
                           {post.content}
                         </Text>
+                        {post.linkUrl && (
+                          <Text style={styles.snippetLink} numberOfLines={1}>
+                            🔗 {post.linkUrl}
+                          </Text>
+                        )}
                         <View style={styles.snippetStats}>
                           <Text style={styles.snippetTime}>{post.timeAgo}</Text>
                           <Text style={styles.snippetReactions}>
@@ -248,34 +386,36 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#242A37',
     overflow: 'hidden',
+    flexDirection: 'column',
   },
   topBar: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: '#141721',
+    borderBottomColor: '#1E232F',
+    backgroundColor: '#0D0F14',
   },
   topBarTitle: {
     color: '#FFF',
     fontSize: 16,
     fontWeight: '800',
+    letterSpacing: 0.5,
   },
   closeBtn: {
     padding: 6,
     borderRadius: 8,
-    backgroundColor: '#1E232F',
+    backgroundColor: '#1C202B',
   },
   scroll: {
     flex: 1,
   },
   coverBanner: {
+    width: '100%',
     height: 110,
-    backgroundColor: '#005461',
-    position: 'relative',
+    backgroundColor: '#191E2B',
   },
   coverGradient: {
     ...StyleSheet.absoluteFill,
@@ -286,30 +426,92 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-end',
     paddingHorizontal: 20,
-    marginTop: -42,
+    marginTop: -40,
     marginBottom: 8,
   },
+  avatarWrapper: {
+    position: 'relative',
+  },
   avatarBorder: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    padding: 3,
-    backgroundColor: Colors.cyanPrimary,
-    shadowColor: Colors.cyanPrimary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    borderWidth: 3,
+    borderColor: Colors.cyanPrimary,
+    backgroundColor: '#111319',
+    overflow: 'hidden',
   },
   avatar: {
     width: '100%',
     height: '100%',
-    borderRadius: 40,
-    backgroundColor: '#1E232F',
+  },
+  avatarUploadBadge: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    backgroundColor: Colors.cyanPrimary,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#111319',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 4,
+  },
+  avatarOptionsBox: {
+    backgroundColor: '#161B26',
+    marginHorizontal: 16,
+    marginTop: 6,
+    marginBottom: 10,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.cyanPrimary,
+  },
+  avatarOptionsTitle: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 8,
+    textTransform: 'uppercase',
+  },
+  avatarOptionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  avatarOptionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 229, 255, 0.12)',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.35)',
+    gap: 6,
+  },
+  avatarOptionText: {
+    color: Colors.cyanPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  avatarCancelBtn: {
+    backgroundColor: '#202533',
+    borderColor: '#30384C',
+  },
+  avatarCancelText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
   },
   actionButtons: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
   },
   currentUserActions: {
     flexDirection: 'row',
@@ -319,24 +521,24 @@ const styles = StyleSheet.create({
   editBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: 'rgba(0, 229, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: Colors.cyanPrimary,
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.cyanPrimary,
-    backgroundColor: 'rgba(0, 229, 255, 0.08)',
   },
   editBtnText: {
     color: Colors.cyanPrimary,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
   },
   signOutBtn: {
+    backgroundColor: 'rgba(255, 71, 87, 0.12)',
+    borderWidth: 1,
+    borderColor: '#FF4757',
     padding: 8,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 71, 87, 0.4)',
-    backgroundColor: 'rgba(255, 71, 87, 0.1)',
   },
   profileDetails: {
     paddingHorizontal: 20,
@@ -345,7 +547,7 @@ const styles = StyleSheet.create({
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 4,
   },
   displayName: {
     color: '#FFF',
@@ -361,66 +563,67 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(229, 169, 60, 0.12)',
+    backgroundColor: '#181C26',
     borderWidth: 1,
-    borderColor: 'rgba(229, 169, 60, 0.3)',
-    borderRadius: 14,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    borderColor: '#262D3D',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     marginTop: 8,
+    marginBottom: 10,
+    gap: 4,
   },
   kasiBadgeText: {
     color: Colors.accentGold,
     fontSize: 11,
     fontWeight: '700',
-    marginLeft: 4,
   },
   bioText: {
-    color: '#D8DEE9',
-    fontSize: 14,
-    lineHeight: 20,
-    marginTop: 10,
+    color: '#E0E3EA',
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 14,
   },
   editForm: {
-    marginTop: 12,
-    backgroundColor: '#181C26',
-    padding: 12,
-    borderRadius: 10,
+    marginTop: 8,
+    marginBottom: 14,
   },
   editLabel: {
     color: Colors.textSecondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    marginBottom: 4,
+    marginBottom: 6,
+    marginTop: 10,
+    textTransform: 'uppercase',
   },
   editInput: {
-    backgroundColor: '#12141C',
+    backgroundColor: '#191D27',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#293040',
+    borderColor: '#2B3244',
     color: '#FFF',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     fontSize: 13,
-    marginBottom: 8,
   },
   editTextArea: {
-    height: 60,
+    height: 70,
     textAlignVertical: 'top',
   },
   statsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: '#161922',
+    backgroundColor: '#151923',
     borderRadius: 12,
-    paddingVertical: 12,
-    marginTop: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: '#242A38',
+    paddingVertical: 12,
+    marginBottom: 18,
+    justifyContent: 'space-around',
+    alignItems: 'center',
   },
   statItem: {
     alignItems: 'center',
+    flex: 1,
   },
   statNumber: {
     color: '#FFF',
@@ -431,26 +634,27 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
+    fontWeight: '600',
   },
   statDivider: {
     width: 1,
     height: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: '#262C3A',
   },
   postsSection: {
-    marginTop: 20,
+    marginTop: 6,
   },
   postsHeading: {
     color: '#FFF',
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
-    marginBottom: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    marginBottom: 12,
   },
   emptyPosts: {
-    padding: 20,
+    padding: 24,
     alignItems: 'center',
+    backgroundColor: '#141822',
+    borderRadius: 10,
   },
   emptyText: {
     color: Colors.textMuted,
@@ -458,43 +662,55 @@ const styles = StyleSheet.create({
   },
   postSnippet: {
     flexDirection: 'row',
-    backgroundColor: '#161923',
+    backgroundColor: '#161A24',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#252B39',
-    padding: 8,
+    borderColor: '#242A37',
+    padding: 10,
     marginBottom: 10,
-    alignItems: 'center',
   },
   snippetImage: {
     width: 60,
     height: 60,
     borderRadius: 8,
-    backgroundColor: '#202532',
+    marginRight: 10,
+  },
+  snippetNoImage: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+    backgroundColor: '#1E2433',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
   },
   snippetInfo: {
     flex: 1,
-    marginLeft: 10,
+    justifyContent: 'space-between',
   },
   snippetContent: {
     color: '#FFF',
     fontSize: 13,
     fontWeight: '500',
-    lineHeight: 17,
+  },
+  snippetLink: {
+    color: Colors.cyanPrimary,
+    fontSize: 11,
+    marginTop: 2,
   },
   snippetStats: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 4,
   },
   snippetTime: {
     color: Colors.textMuted,
-    fontSize: 10,
+    fontSize: 11,
   },
   snippetReactions: {
-    color: Colors.cyanPrimary,
-    fontSize: 10,
+    color: Colors.accentGold,
+    fontSize: 11,
     fontWeight: '600',
   },
 });

@@ -13,11 +13,14 @@ export interface Post {
   authorHandle: string;
   authorAvatar: string;
   authorKasi?: string;
+  authorCountry?: string;
   isVerified?: boolean;
   content: string;
   hashtags: string[];
-  mediaType: 'image' | 'video';
-  mediaUrl: string;
+  mediaType?: 'image' | 'video' | 'none';
+  mediaUrl?: string;
+  linkUrl?: string;
+  linkTitle?: string;
   viewsCount: string;
   sharesCount: string;
   timeAgo: string;
@@ -46,12 +49,14 @@ export interface UserProfile {
   avatarUrl: string;
   bio: string;
   kasi: string;
+  country?: string;
   followersCount: number;
   followingCount: number;
   postsCount: number;
   isVerified?: boolean;
   isFollowing?: boolean;
   joinedDate: string;
+  engagementScore?: number;
 }
 
 export interface AuthUser {
@@ -61,6 +66,7 @@ export interface AuthUser {
   displayName: string;
   avatarUrl: string;
   kasi: string;
+  country?: string;
   bio: string;
   followersCount: number;
   followingCount: number;

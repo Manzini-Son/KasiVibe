@@ -11,6 +11,8 @@ interface DesktopWidgetsProps {
   onOpenUserProfile: (user: UserProfile) => void;
   selectedTagFilter: string | null;
   onSelectTag: (tag: string | null) => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
 }
 
 export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
@@ -19,6 +21,8 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
   onOpenUserProfile,
   selectedTagFilter,
   onSelectTag,
+  searchQuery = '',
+  onSearchChange,
 }) => {
   const trendingTags = [
     { tag: '#KasiConnect', posts: '12.4K posts' },
@@ -34,45 +38,58 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
       <View style={styles.searchBar}>
         <Feather name="search" size={16} color={Colors.textSecondary} />
         <TextInput
-          placeholder="Search..."
+          placeholder="Search creators, topics, or hashtags..."
           placeholderTextColor={Colors.textMuted}
           style={styles.searchInput}
+          value={searchQuery}
+          onChangeText={onSearchChange}
         />
+        {searchQuery.length > 0 && onSearchChange && (
+          <TouchableOpacity onPress={() => onSearchChange('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Feather name="x" size={14} color={Colors.textSecondary} />
+          </TouchableOpacity>
+        )}
       </View>
 
-      {/* Suggested Profiles to Follow */}
+      {/* Suggested Profiles to Follow (Ranked by Engagement) */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle}>Suggested Profiles</Text>
-          <Text style={styles.cardSubtitle}>Suggested for you</Text>
+          <Text style={styles.cardSubtitle}>Top community engagement</Text>
         </View>
 
         <View style={styles.creatorList}>
-          {suggestedUsers.map((creator) => (
-            <View key={creator.id} style={styles.creatorRow}>
-              <TouchableOpacity
-                style={styles.creatorInfo}
-                onPress={() => onOpenUserProfile(creator)}
-                activeOpacity={0.8}
-              >
-                <Image source={{ uri: creator.avatarUrl }} style={styles.creatorAvatar} />
-                <View style={styles.creatorText}>
-                  <Text style={styles.creatorName} numberOfLines={1}>
-                    {creator.displayName}
-                  </Text>
-                  <Text style={styles.creatorKasi} numberOfLines={1}>
-                    📍 {creator.kasi}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <MlandeleButton
-                isFollowing={!!creator.isFollowing}
-                onToggle={() => onToggleFollow(creator.id)}
-                size="sm"
-              />
+          {suggestedUsers.length === 0 ? (
+            <View style={styles.emptyCreators}>
+              <Text style={styles.emptyCreatorsText}>All available profiles followed!</Text>
             </View>
-          ))}
+          ) : (
+            suggestedUsers.map((creator) => (
+              <View key={creator.id} style={styles.creatorRow}>
+                <TouchableOpacity
+                  style={styles.creatorInfo}
+                  onPress={() => onOpenUserProfile(creator)}
+                  activeOpacity={0.8}
+                >
+                  <Image source={{ uri: creator.avatarUrl }} style={styles.creatorAvatar} />
+                  <View style={styles.creatorText}>
+                    <Text style={styles.creatorName} numberOfLines={1}>
+                      {creator.displayName}
+                    </Text>
+                    <Text style={styles.creatorKasi} numberOfLines={1}>
+                      📍 {creator.kasi} • {creator.followersCount.toLocaleString()} followers
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <MlandeleButton
+                  isFollowing={!!creator.isFollowing}
+                  onToggle={() => onToggleFollow(creator.id)}
+                  size="sm"
+                />
+              </View>
+            ))
+          )}
         </View>
       </View>
 
@@ -114,7 +131,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
       <View style={styles.securityBox}>
         <Ionicons name="lock-closed" size={14} color={Colors.cyanPrimary} />
         <Text style={styles.securityText}>
-          KasiConnect Security: Passwords are protected using modern salted hashing. No plain text storage.
+          KasiConnect Security: Passwords encrypted with salted hashing.
         </Text>
       </View>
     </View>
@@ -123,53 +140,61 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    width: 310,
+    width: 320,
     height: '100%',
     paddingVertical: 20,
     paddingHorizontal: 16,
     borderLeftWidth: 1,
     borderLeftColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: '#0F1117',
-    gap: 16,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#161923',
-    borderRadius: 20,
+    backgroundColor: '#161922',
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#252B3A',
+    borderColor: '#262D3D',
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 10,
+    marginBottom: 20,
   },
   searchInput: {
     flex: 1,
-    color: '#FFF',
+    color: '#FFFFFF',
     fontSize: 13,
-    marginLeft: 8,
+    marginLeft: 10,
   },
   card: {
-    backgroundColor: '#141721',
-    borderRadius: 14,
+    backgroundColor: '#12151D',
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#232938',
-    padding: 14,
+    borderColor: '#222837',
+    padding: 16,
+    marginBottom: 20,
   },
   cardHeader: {
-    marginBottom: 12,
+    marginBottom: 14,
   },
   cardTitle: {
-    color: '#FFF',
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '800',
   },
   cardSubtitle: {
-    color: Colors.textMuted,
+    color: Colors.textSecondary,
     fontSize: 11,
     marginTop: 2,
   },
   creatorList: {
     gap: 12,
+  },
+  emptyCreators: {
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  emptyCreatorsText: {
+    color: Colors.textMuted,
+    fontSize: 12,
   },
   creatorRow: {
     flexDirection: 'row',
@@ -183,22 +208,23 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   creatorAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#202636',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: Colors.cyanPrimary,
+    marginRight: 10,
   },
   creatorText: {
-    marginLeft: 9,
     flex: 1,
   },
   creatorName: {
-    color: '#FFF',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
   creatorKasi: {
-    color: Colors.accentGold,
+    color: Colors.textSecondary,
     fontSize: 11,
     marginTop: 1,
   },
@@ -209,12 +235,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 8,
+    paddingVertical: 4,
   },
   tagRowActive: {
-    backgroundColor: 'rgba(0, 229, 255, 0.1)',
+    opacity: 0.8,
   },
   tagName: {
     color: Colors.cyanPrimary,
@@ -222,7 +246,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   tagNameActive: {
-    color: '#FFF',
+    color: '#FFFFFF',
   },
   tagCount: {
     color: Colors.textMuted,
@@ -241,8 +265,8 @@ const styles = StyleSheet.create({
   },
   securityText: {
     color: Colors.textSecondary,
-    fontSize: 10.5,
-    lineHeight: 14,
+    fontSize: 11,
     flex: 1,
+    lineHeight: 14,
   },
 });
