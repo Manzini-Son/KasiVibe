@@ -29,6 +29,7 @@ import { AuthModal } from './src/components/AuthModal';
 import { ProfileModal } from './src/components/ProfileModal';
 import { DesktopSidebar } from './src/components/DesktopSidebar';
 import { DesktopWidgets } from './src/components/DesktopWidgets';
+import { PWAInstallButton } from './src/components/PWAInstallButton';
 import { getSuggestedProfilesByEngagement } from './src/utils/engagement';
 
 export default function App() {
@@ -431,8 +432,10 @@ export default function App() {
                 />
               )}
 
+              {Platform.OS === 'web' && <PWAInstallButton />}
+
               {/* Active Filter Indicators */}
-              {(selectedTagFilter || searchQuery) && (
+              {!!(selectedTagFilter || searchQuery) && (
                 <View style={styles.filterBar}>
                   <Text style={styles.filterText}>
                     {selectedTagFilter ? `Tag: ${selectedTagFilter}` : ''}

@@ -207,7 +207,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <Text style={styles.avatarBtnText}>Gallery</Text>
                     </TouchableOpacity>
 
-                    {avatarUri && (
+                    {!!avatarUri && (
                       <TouchableOpacity
                         style={[styles.avatarBtn, styles.avatarRemoveBtn]}
                         onPress={() => setAvatarUri(null)}

@@ -230,7 +230,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             />
 
             {/* Media Preview (if attached) */}
-            {hasMedia && mediaUri && (
+            {!!(hasMedia && mediaUri) && (
               <View style={styles.mediaPreviewCard}>
                 {mediaType === 'image' ? (
                   <Image source={{ uri: mediaUri }} style={styles.previewImage} resizeMode="cover" />

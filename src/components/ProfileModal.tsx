@@ -345,7 +345,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         <Text style={styles.snippetContent} numberOfLines={2}>
                           {post.content}
                         </Text>
-                        {post.linkUrl && (
+                        {!!post.linkUrl && (
                           <Text style={styles.snippetLink} numberOfLines={1}>
                             🔗 {post.linkUrl}
                           </Text>
