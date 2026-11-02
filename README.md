@@ -9,7 +9,7 @@ KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, pro
 1. Create a Supabase project and copy `.env.example` to `.env.local`.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project Connect/API settings. These are client-side values; never put a `service_role` key in the app.
 3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. The migrations create the core schema, social interactions, and direct messaging.
-4. Configure Supabase Auth email confirmation and allowed redirect URLs for the web and mobile app environments.
+4. Configure Supabase Auth email confirmation and allowed redirect URLs for the web and mobile app environments. For reliable delivery to users, set up a custom SMTP provider in the Supabase project's **Authentication → SMTP Settings**. Supabase's default SMTP service is intended for testing: it only sends to authorized team addresses and is heavily rate-limited. See the [Supabase SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp).
 5. Restart Expo after setting environment variables:
 
    ```bash

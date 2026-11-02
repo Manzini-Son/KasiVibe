@@ -44,6 +44,7 @@ export interface RegistrationDetails {
 export interface RegistrationResult {
   user: AuthUser | null;
   message?: string;
+  requiresEmailConfirmation?: boolean;
 }
 
 export interface NewPost {
@@ -198,7 +199,8 @@ export async function signUp(details: RegistrationDetails): Promise<Registration
   if (!data.session) {
     return {
       user: null,
-      message: 'Check your email to confirm your account, then sign in. You can add your profile photo after signing in.',
+      message: 'A confirmation email was requested. Check your inbox and spam folder. Supabase’s default email sender only delivers to project team addresses; configure custom SMTP in Supabase to send to other addresses.',
+      requiresEmailConfirmation: true,
     };
   }
 
@@ -234,6 +236,14 @@ export async function signUp(details: RegistrationDetails): Promise<Registration
     user: toAuthUser(profile, data.user.email || details.email),
     message,
   };
+}
+
+export async function resendSignupConfirmation(email: string): Promise<void> {
+  const { error } = await getClient().auth.resend({
+    type: 'signup',
+    email: email.trim(),
+  });
+  throwIfError(error);
 }
 
 export async function signIn(email: string, password: string): Promise<AuthUser> {

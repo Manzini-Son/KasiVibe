@@ -45,6 +45,7 @@ import {
   RegistrationDetails,
   RegistrationResult,
   restoreUserProfile,
+  resendSignupConfirmation,
   signIn,
   signUp,
   signOut,
@@ -823,6 +824,7 @@ export default function App() {
             visible={isAuthModalOpen}
             onClose={() => setIsAuthModalOpen(false)}
             onSuccess={handleAuthSuccess}
+            onResendConfirmation={resendSignupConfirmation}
             onSubmit={handleAuthSubmit}
           />
 

@@ -24,6 +24,7 @@ interface AuthModalProps {
   visible: boolean;
   onClose: () => void;
   onSuccess: (user: AuthUser) => void;
+  onResendConfirmation: (email: string) => Promise<void>;
   onSubmit: (details: {
     mode: 'SIGN_UP' | 'SIGN_IN';
     email: string;
@@ -42,6 +43,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   visible,
   onClose,
   onSuccess,
+  onResendConfirmation,
   onSubmit,
 }) => {
   const [mode, setMode] = useState<'SIGN_UP' | 'SIGN_IN'>('SIGN_UP');
@@ -57,7 +59,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [avatarMimeType, setAvatarMimeType] = useState<string>();
   const [errorMessage, setErrorMessage] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
+  const [requiresEmailConfirmation, setRequiresEmailConfirmation] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isResendingConfirmation, setIsResendingConfirmation] = useState(false);
 
   // Take photo with camera
   const handleCameraPhoto = async () => {
@@ -92,6 +96,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleSubmit = async () => {
     setErrorMessage('');
     setInfoMessage('');
+    setRequiresEmailConfirmation(false);
 
     if (!email.trim() || !password.trim()) {
       setErrorMessage('Please fill in both email and password.');
@@ -105,6 +110,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     if (mode === 'SIGN_UP' && (!handle.trim() || !displayName.trim())) {
       setErrorMessage('Please provide your Display Name and Handle.');
+      return;
+    }
+
+    if (mode === 'SIGN_UP' && !selectedKasi.trim()) {
+      setErrorMessage('Please enter your township or city.');
       return;
     }
 
@@ -131,6 +141,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         }
       } else {
         setInfoMessage(result.message || 'Check your email to continue.');
+        setRequiresEmailConfirmation(!!result.requiresEmailConfirmation);
       }
     } catch (error) {
       setErrorMessage(
@@ -138,6 +149,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       );
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    if (!email.trim()) {
+      setErrorMessage('Enter your email address first.');
+      return;
+    }
+
+    setErrorMessage('');
+    setInfoMessage('');
+    setIsResendingConfirmation(true);
+    try {
+      await onResendConfirmation(email.trim());
+      setInfoMessage('A new confirmation email was requested. Check your inbox and spam folder.');
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Could not resend the confirmation email. Please try again.'
+      );
+    } finally {
+      setIsResendingConfirmation(false);
     }
   };
 
@@ -177,6 +209,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onPress={() => {
                 setErrorMessage('');
                 setInfoMessage('');
+                setRequiresEmailConfirmation(false);
                 setMode('SIGN_UP');
               }}
             >
@@ -189,6 +222,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onPress={() => {
                 setErrorMessage('');
                 setInfoMessage('');
+                setRequiresEmailConfirmation(false);
                 setMode('SIGN_IN');
               }}
             >
@@ -311,6 +345,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Or type your township or city"
+                  placeholderTextColor={Colors.textMuted}
+                  value={selectedKasi}
+                  onChangeText={setSelectedKasi}
+                  accessibilityLabel="Township or city"
+                />
               </>
             )}
 
@@ -400,10 +442,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </View>
             ) : null}
             {infoMessage ? (
-              <View style={styles.infoBox}>
-                <Feather name="info" size={16} color={Colors.cyanPrimary} />
-                <Text style={styles.infoText}>{infoMessage}</Text>
-              </View>
+              <>
+                <View style={styles.infoBox}>
+                  <Feather name="info" size={16} color={Colors.cyanPrimary} />
+                  <Text style={styles.infoText}>{infoMessage}</Text>
+                </View>
+                {requiresEmailConfirmation && mode === 'SIGN_UP' && (
+                  <TouchableOpacity
+                    style={styles.resendButton}
+                    onPress={handleResendConfirmation}
+                    disabled={isResendingConfirmation}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.resendButtonText}>
+                      {isResendingConfirmation ? 'Resending...' : 'Didn’t get the email? Resend confirmation'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </>
             ) : null}
 
             {/* Submit Button */}
@@ -590,6 +646,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     flex: 1,
+  },
+  resendButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  resendButtonText: {
+    color: Colors.cyanPrimary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   label: {
     color: Colors.textSecondary,
