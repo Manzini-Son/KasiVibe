@@ -1,5 +1,5 @@
 /**
- * KasiConnect Authentication & Supabase Integration Service
+ * KasiVibe Authentication & Supabase Integration Service
  * 
  * Password Security Protocol:
  * 1. Passwords are sent over encrypted TLS/HTTPS.

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kasi-connect-shell-v2';
+const CACHE_NAME = 'kasivibe-shell-v3';
 const APP_SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -19,7 +19,8 @@ self.addEventListener('activate', (event) => {
           cacheNames
             .filter(
               (cacheName) =>
-                cacheName.startsWith('kasi-connect-') && cacheName !== CACHE_NAME
+                cacheName.startsWith('kasivibe-') &&
+                cacheName !== CACHE_NAME
             )
             .map((cacheName) => caches.delete(cacheName))
         )

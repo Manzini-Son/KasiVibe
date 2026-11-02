@@ -1,10 +1,10 @@
-# 🇿🇦 KasiConnect Mobile App
+# 🇿🇦 KasiVibe Mobile App
 
 Cross-platform social and community creator application built with **React Native**, **Expo**, and **TypeScript** matching the exact UI design from the mockups.
 
 ## ✨ Features
 
-- **Pixel-Accurate KasiConnect Dark Theme**:
+- **Pixel-Accurate KasiVibe Dark Theme**:
   - Top navigation bar featuring the golden `+` (Create Post) button, custom community logo with orange smile arc, and paper plane Direct Messages button with unread count badge (`7`).
   - Centered `HOME` tab indicator with cyan accent underline.
 - **Authentic Township Content & Custom Reactions**:
@@ -14,7 +14,7 @@ Cross-platform social and community creator application built with **React Nativ
 - **Rich Media Cards**:
   - Photo posts (Langa community street art mural).
   - Video posts with play/pause interaction overlay.
-  - Interactive clickable hashtags (`#KasiConnect`, `#StreetArt`, `#SouthAfrica`).
+  - Interactive clickable hashtags (`#KasiVibe`, `#StreetArt`, `#SouthAfrica`).
 - **Interactive Modals**:
   - **Create Post Modal**: Type caption, select trending hashtags, pick media preview, and publish to the live feed.
   - **Comments Sheet**: View discussion, like individual comments, and add new comments.

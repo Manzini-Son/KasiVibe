@@ -28,7 +28,7 @@ export const KasiLogo: React.FC = () => {
 
       {/* Wordmark */}
       <View style={styles.wordmarkContainer}>
-        <Text style={styles.wordmark}>KasiConnect</Text>
+        <Text style={styles.wordmark}>KasiVibe</Text>
         {/* Orange Smile Curve Underneath */}
         <View style={styles.smileCurve} />
       </View>

@@ -189,7 +189,7 @@ export default function App() {
         handle: post.authorHandle,
         displayName: post.authorName,
         avatarUrl: post.authorAvatar,
-        bio: `Township creator sharing moments on KasiConnect 📍🇿🇦`,
+        bio: `Township creator sharing moments on KasiVibe 📍🇿🇦`,
         kasi: post.authorKasi || 'South Africa',
         country: post.authorCountry || 'South Africa',
         followersCount: 820,

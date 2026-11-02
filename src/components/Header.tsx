@@ -53,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </View>
 
-        {/* Center KasiConnect Logo */}
+        {/* Center KasiVibe Logo */}
         <View style={styles.logoWrapper}>
           <KasiLogo />
         </View>

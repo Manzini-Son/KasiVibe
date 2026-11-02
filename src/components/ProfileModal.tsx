@@ -301,7 +301,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   </View>
 
                   <Text style={styles.bioText}>
-                    {user.bio || 'Proud member of KasiConnect 🇿🇦'}
+                    {user.bio || 'Proud member of KasiVibe 🇿🇦'}
                   </Text>
                 </>
               )}

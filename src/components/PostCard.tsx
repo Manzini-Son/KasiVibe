@@ -37,7 +37,7 @@ export const PostCard: React.FC<PostCardProps> = ({
 
   const handleShare = async () => {
     try {
-      const shareText = `${post.content || 'Check out this post'} by @${post.authorHandle} on KasiConnect! ${post.linkUrl || ''}`;
+      const shareText = `${post.content || 'Check out this post'} by @${post.authorHandle} on KasiVibe! ${post.linkUrl || ''}`;
       await Share.share({
         message: shareText.trim(),
       });
@@ -64,11 +64,11 @@ export const PostCard: React.FC<PostCardProps> = ({
             if (post.linkUrl) {
               Alert.alert('Copied!', post.linkUrl);
             } else {
-              Alert.alert('Copied!', `https://kasiconnect.co.za/post/${post.id}`);
+              Alert.alert('Copied!', `https://kasivibe.com/post/${post.id}`);
             }
           },
         },
-        { text: 'Report Post', style: 'destructive', onPress: () => Alert.alert('Reported', 'Thank you for keeping KasiConnect safe') },
+        { text: 'Report Post', style: 'destructive', onPress: () => Alert.alert('Reported', 'Thank you for keeping KasiVibe safe') },
         { text: 'Cancel', style: 'cancel' },
       ],
       { cancelable: true }

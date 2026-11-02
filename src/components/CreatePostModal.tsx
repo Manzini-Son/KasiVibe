@@ -38,7 +38,7 @@ interface CreatePostModalProps {
   onSubmitPost: (data: NewPostData) => void;
 }
 
-const POPULAR_TAGS = ['#KasiConnect', '#StreetCulture', '#MzansiTalent', '#TownshipVibes', '#SouthAfrica', '#Pantsula', '#KotaCulture'];
+const POPULAR_TAGS = ['#KasiVibe', '#StreetCulture', '#MzansiTalent', '#TownshipVibes', '#SouthAfrica', '#Pantsula', '#KotaCulture'];
 
 export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   visible,
@@ -47,7 +47,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   onSubmitPost,
 }) => {
   const [content, setContent] = useState('');
-  const [selectedTags, setSelectedTags] = useState<string[]>(['#KasiConnect']);
+  const [selectedTags, setSelectedTags] = useState<string[]>(['#KasiVibe']);
   const [customTagInput, setCustomTagInput] = useState('');
 
   // Media attachments
@@ -150,7 +150,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
     // Reset form
     setContent('');
-    setSelectedTags(['#KasiConnect']);
+    setSelectedTags(['#KasiVibe']);
     setMediaUri(null);
     setMediaType('none');
     setLinkUrl('');

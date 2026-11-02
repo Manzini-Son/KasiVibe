@@ -25,7 +25,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
   onSearchChange,
 }) => {
   const trendingTags = [
-    { tag: '#KasiConnect', posts: '12.4K posts' },
+    { tag: '#KasiVibe', posts: '12.4K posts' },
     { tag: '#Pantsula', posts: '8.2K posts' },
     { tag: '#KotaCulture', posts: '6.5K posts' },
     { tag: '#MzansiDance', posts: '4.9K posts' },
@@ -131,7 +131,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
       <View style={styles.securityBox}>
         <Ionicons name="lock-closed" size={14} color={Colors.cyanPrimary} />
         <Text style={styles.securityText}>
-          KasiConnect Security: Passwords encrypted with salted hashing.
+          KasiVibe Security: Passwords encrypted with salted hashing.
         </Text>
       </View>
     </View>

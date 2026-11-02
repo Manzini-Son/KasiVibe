@@ -41,7 +41,7 @@ export const PWAInstallButton: React.FC = () => {
 
     if ('serviceWorker' in navigator) {
       void navigator.serviceWorker.register('/sw.js').catch((error: unknown) => {
-        console.error('KasiConnect service worker registration failed:', error);
+        console.error('KasiVibe service worker registration failed:', error);
       });
     }
 
@@ -64,7 +64,7 @@ export const PWAInstallButton: React.FC = () => {
       setIsInstalled(choice.outcome === 'accepted');
       setShowInstallHelp(choice.outcome === 'dismissed');
     } catch (error) {
-      console.error('KasiConnect installation prompt failed:', error);
+      console.error('KasiVibe installation prompt failed:', error);
       setInstallPrompt(null);
       setShowInstallHelp(true);
     }
@@ -81,10 +81,10 @@ export const PWAInstallButton: React.FC = () => {
         onPress={handleInstall}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel="Install KasiConnect"
+        accessibilityLabel="Install KasiVibe"
       >
         <Feather name="download" size={16} color={Colors.buttonTextDark} />
-        <Text style={styles.buttonText}>Install KasiConnect</Text>
+        <Text style={styles.buttonText}>Install KasiVibe</Text>
       </TouchableOpacity>
       {showInstallHelp && (
         <Text style={styles.helpText}>
