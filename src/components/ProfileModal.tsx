@@ -16,6 +16,7 @@ import { UserProfile, AuthUser, Post } from '../types';
 import { MlandeleButton } from './MlandeleButton';
 import { AutocompleteDropdown } from './AutocompleteDropdown';
 import { takePhotoWithCamera, pickImageFromGallery } from '../utils/mediaPicker';
+import { VideoAttachment } from './VideoAttachment';
 
 interface ProfileModalProps {
   visible: boolean;
@@ -29,8 +30,10 @@ interface ProfileModalProps {
     kasi: string;
     country?: string;
     displayName?: string;
-    avatarUrl?: string;
-  }) => void;
+    avatarUri?: string;
+    avatarFileName?: string;
+    avatarMimeType?: string;
+  }) => void | Promise<void>;
   onUpdateBio?: (newBio: string, newKasi: string) => void;
   onSignOut?: () => void;
 }
@@ -59,18 +62,45 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const followersCount = user.followersCount || 0;
   const followingCount = user.followingCount || 0;
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     if (onUpdateProfile) {
-      onUpdateProfile({
-        bio: bioInput.trim(),
-        kasi: kasiInput.trim(),
-        country: countryInput.trim(),
-        displayName: displayNameInput.trim() || user.displayName,
-      });
+      try {
+        await onUpdateProfile({
+          bio: bioInput.trim(),
+          kasi: kasiInput.trim(),
+          country: countryInput.trim(),
+          displayName: displayNameInput.trim() || user.displayName,
+        });
+      } catch (error) {
+        Alert.alert(
+          'Could not update profile',
+          error instanceof Error ? error.message : 'Please try again.'
+        );
+        return;
+      }
     } else if (onUpdateBio) {
       onUpdateBio(bioInput.trim(), kasiInput.trim());
     }
     setIsEditing(false);
+  };
+
+  const saveAvatar = async (uri: string, fileName?: string | null, mimeType?: string) => {
+    if (!onUpdateProfile) return;
+    try {
+      await onUpdateProfile({
+        bio: user.bio,
+        kasi: user.kasi,
+        country: user.country,
+        avatarUri: uri,
+        avatarFileName: fileName || undefined,
+        avatarMimeType: mimeType,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Could not update profile photo',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
   };
 
   // Upload/Update avatar from Camera
@@ -78,14 +108,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setShowAvatarOptions(false);
     const res = await takePhotoWithCamera();
     if (!res.cancelled && res.uri) {
-      if (onUpdateProfile) {
-        onUpdateProfile({
-          bio: user.bio,
-          kasi: user.kasi,
-          country: user.country,
-          avatarUrl: res.uri,
-        });
-      }
+      await saveAvatar(res.uri, res.fileName, res.mimeType);
     }
   };
 
@@ -94,14 +117,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setShowAvatarOptions(false);
     const res = await pickImageFromGallery(true);
     if (!res.cancelled && res.uri) {
-      if (onUpdateProfile) {
-        onUpdateProfile({
-          bio: user.bio,
-          kasi: user.kasi,
-          country: user.country,
-          avatarUrl: res.uri,
-        });
-      }
+      await saveAvatar(res.uri, res.fileName, res.mimeType);
     }
   };
 
@@ -136,7 +152,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <View style={styles.avatarRow}>
               <View style={styles.avatarWrapper}>
                 <View style={styles.avatarBorder}>
-                  <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
+                  {user.avatarUrl ? (
+                    <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
+                  ) : (
+                    <View style={[styles.avatar, styles.avatarFallback]}>
+                      <Feather name="user" size={40} color={Colors.cyanPrimary} />
+                    </View>
+                  )}
                 </View>
 
                 {/* Camera / Upload Badge for Current User */}
@@ -300,9 +322,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     </Text>
                   </View>
 
-                  <Text style={styles.bioText}>
-                    {user.bio || 'Proud member of KasiVibe 🇿🇦'}
-                  </Text>
+                  {!!user.bio && <Text style={styles.bioText}>{user.bio}</Text>}
                 </>
               )}
 
@@ -335,7 +355,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   userPosts.map((post) => (
                     <View key={post.id} style={styles.postSnippet}>
                       {post.mediaUrl ? (
-                        <Image source={{ uri: post.mediaUrl }} style={styles.snippetImage} />
+                        post.mediaType === 'video' ? (
+                          <VideoAttachment uri={post.mediaUrl} style={styles.snippetImage} />
+                        ) : (
+                          <Image source={{ uri: post.mediaUrl }} style={styles.snippetImage} />
+                        )
                       ) : (
                         <View style={styles.snippetNoImage}>
                           <Ionicons name="document-text-outline" size={24} color={Colors.cyanPrimary} />
@@ -444,6 +468,11 @@ const styles = StyleSheet.create({
   avatar: {
     width: '100%',
     height: '100%',
+  },
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.cardBackground,
   },
   avatarUploadBadge: {
     position: 'absolute',

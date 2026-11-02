@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Post } from '../types';
 import { Colors } from '../theme/colors';
 import { MlandeleButton } from './MlandeleButton';
+import { VideoAttachment } from './VideoAttachment';
 
 interface PostCardProps {
   post: Post;
@@ -22,6 +23,7 @@ interface PostCardProps {
   onSelectHashtag?: (tag: string) => void;
   onToggleFollow?: (authorHandle: string) => void;
   onOpenAuthorProfile?: (authorHandle: string) => void;
+  pendingInteractions?: ReadonlySet<string>;
 }
 
 export const PostCard: React.FC<PostCardProps> = ({
@@ -32,9 +34,8 @@ export const PostCard: React.FC<PostCardProps> = ({
   onSelectHashtag,
   onToggleFollow,
   onOpenAuthorProfile,
+  pendingInteractions,
 }) => {
-  const [isPlayingVideo, setIsPlayingVideo] = useState(false);
-
   const handleShare = async () => {
     try {
       const shareText = `${post.content || 'Check out this post'} by @${post.authorHandle} on KasiVibe! ${post.linkUrl || ''}`;
@@ -90,10 +91,13 @@ export const PostCard: React.FC<PostCardProps> = ({
         >
           {/* Cyan Ring Avatar */}
           <View style={styles.avatarBorder}>
-            <Image
-              source={{ uri: post.authorAvatar }}
-              style={styles.avatarImage}
-            />
+            {post.authorAvatar ? (
+              <Image source={{ uri: post.authorAvatar }} style={styles.avatarImage} />
+            ) : (
+              <View style={[styles.avatarImage, styles.avatarFallback]}>
+                <Feather name="user" size={18} color={Colors.cyanPrimary} />
+              </View>
+            )}
           </View>
           <View style={styles.nameContainer}>
             <View style={styles.handleRow}>
@@ -161,33 +165,12 @@ export const PostCard: React.FC<PostCardProps> = ({
       {/* Attached Media: Image or Video */}
       {hasMedia && (
         <View style={styles.mediaContainer}>
-          <Image
-            source={{ uri: post.mediaUrl }}
-            style={styles.mediaImage}
-            resizeMode="cover"
-          />
-
-          {/* Video Play Overlay */}
-          {post.mediaType === 'video' && (
-            <TouchableOpacity
-              style={styles.playOverlay}
-              activeOpacity={0.8}
-              onPress={() => setIsPlayingVideo(!isPlayingVideo)}
-            >
-              <View style={styles.playButtonCircle}>
-                <Ionicons
-                  name={isPlayingVideo ? 'pause' : 'play'}
-                  size={28}
-                  color="#FFFFFF"
-                  style={!isPlayingVideo ? { marginLeft: 3 } : undefined}
-                />
-              </View>
-              <View style={styles.playingIndicator}>
-                <Text style={styles.playingText}>
-                  {isPlayingVideo ? 'Playing preview • Tap to pause' : 'Video • Tap to play'}
-                </Text>
-              </View>
-            </TouchableOpacity>
+          {post.mediaType === 'video' ? (
+            post.mediaUrl ? (
+              <VideoAttachment uri={post.mediaUrl} style={styles.mediaImage} />
+            ) : null
+          ) : (
+            <Image source={{ uri: post.mediaUrl }} style={styles.mediaImage} resizeMode="cover" />
           )}
         </View>
       )}
@@ -266,6 +249,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             post.isSharped && styles.activeButton,
           ]}
           activeOpacity={0.75}
+          disabled={pendingInteractions?.has(`${post.id}:sharp`)}
           onPress={() => onToggleSharp(post.id)}
         >
           <Ionicons
@@ -299,6 +283,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             post.isBozaed && styles.activeButton,
           ]}
           activeOpacity={0.75}
+          disabled={pendingInteractions?.has(`${post.id}:boza`)}
           onPress={() => onToggleBoza(post.id)}
         >
           <MaterialCommunityIcons
@@ -354,6 +339,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     borderRadius: 20,
+  },
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.cardBackground,
   },
   nameContainer: {
     marginLeft: 10,
@@ -424,39 +414,6 @@ const styles = StyleSheet.create({
   mediaImage: {
     width: '100%',
     height: '100%',
-  },
-  playOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playButtonCircle: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: 'rgba(20, 20, 20, 0.75)',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 6,
-  },
-  playingIndicator: {
-    position: 'absolute',
-    bottom: 12,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  playingText: {
-    color: Colors.cyanPrimary,
-    fontSize: 11,
-    fontWeight: '600',
   },
   linkCard: {
     flexDirection: 'row',

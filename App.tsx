@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -8,18 +8,20 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   Platform,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Colors } from './src/theme/colors';
 import {
-  INITIAL_POSTS,
-  MOCK_MESSAGES,
-  CURRENT_USER,
-  SUGGESTED_CREATORS,
-} from './src/data/mockPosts';
-import { Post, DirectMessage, UserProfile, AuthUser } from './src/types';
+  AuthUser,
+  ConversationMessage,
+  DirectMessage,
+  Post,
+  UserProfile,
+} from './src/types';
 import { Header } from './src/components/Header';
 import { PostCard } from './src/components/PostCard';
 import { CreatePostModal, NewPostData } from './src/components/CreatePostModal';
@@ -31,6 +33,29 @@ import { DesktopSidebar } from './src/components/DesktopSidebar';
 import { DesktopWidgets } from './src/components/DesktopWidgets';
 import { PWAInstallButton } from './src/components/PWAInstallButton';
 import { getSuggestedProfilesByEngagement } from './src/utils/engagement';
+import {
+  createPost,
+  createPostComment,
+  isSupabaseConfigured,
+  loadPosts,
+  loadPostComments,
+  loadProfiles,
+  loadMessageConversation,
+  loadMessageInbox,
+  RegistrationDetails,
+  RegistrationResult,
+  restoreUserProfile,
+  signIn,
+  signUp,
+  signOut,
+  setFollow,
+  setCommentLike,
+  setPostReaction,
+  sendDirectMessage,
+  startDirectMessage,
+  supabase,
+  updateProfile,
+} from './src/services/auth';
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
@@ -41,12 +66,21 @@ export default function App() {
   const isMobile = windowWidth < 768;
 
   // App State
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(CURRENT_USER);
-  const [posts, setPosts] = useState<Post[]>(INITIAL_POSTS);
-  const [allProfiles, setAllProfiles] = useState<UserProfile[]>(SUGGESTED_CREATORS);
-  const [messages, setMessages] = useState<DirectMessage[]>(MOCK_MESSAGES);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [allProfiles, setAllProfiles] = useState<UserProfile[]>([]);
+  const [messages, setMessages] = useState<DirectMessage[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [threadMessages, setThreadMessages] = useState<ConversationMessage[]>([]);
+  const [selectedMessagePeer, setSelectedMessagePeer] = useState<UserProfile | null>(null);
+  const [isMessagesLoading, setIsMessagesLoading] = useState(false);
+  const [isThreadLoading, setIsThreadLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState('');
   const [activeTab, setActiveTab] = useState<'HOME' | 'TRENDING' | 'EXPLORE'>('HOME');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [feedError, setFeedError] = useState('');
+  const [pendingInteractions, setPendingInteractions] = useState<Set<string>>(new Set());
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -55,8 +89,87 @@ export default function App() {
   const [isMessagesModalOpen, setIsMessagesModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [activeCommentPost, setActiveCommentPost] = useState<Post | null>(null);
+  const [areCommentsLoading, setAreCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState('');
   const [viewedProfile, setViewedProfile] = useState<UserProfile | AuthUser | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const activeCommentPostId = useRef<string | null>(null);
+  const messageViewRequestId = useRef(0);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadAppData = async () => {
+      if (!supabase) {
+        setFeedError(
+          'Connect your Supabase project to enable accounts, profiles, and the live feed.'
+        );
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+
+        const restoredUser = data.session
+          ? await restoreUserProfile(
+              data.session.user.id,
+              data.session.user.email || ''
+            )
+          : null;
+        const profiles = await loadProfiles(restoredUser?.id);
+        const loadedPosts = await loadPosts(profiles, restoredUser?.id);
+
+        if (isMounted) {
+          setCurrentUser(restoredUser);
+          setAllProfiles(profiles);
+          setPosts(loadedPosts);
+          setFeedError('');
+        }
+        if (restoredUser) {
+          try {
+            const inbox = await loadMessageInbox(restoredUser.id);
+            if (isMounted) {
+              setMessages(inbox.conversations);
+              setUnreadCount(inbox.unreadCount);
+              setMessagesError('');
+            }
+          } catch (error) {
+            if (isMounted) {
+              setMessagesError(error instanceof Error ? error.message : 'Could not load messages.');
+            }
+          }
+        }
+      } catch (error) {
+        if (isMounted) {
+          setFeedError(error instanceof Error ? error.message : 'Could not load KasiVibe data.');
+        }
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    };
+
+    void loadAppData();
+    const subscription = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && isMounted) {
+        messageViewRequestId.current += 1;
+        setCurrentUser(null);
+        setMessages([]);
+        setUnreadCount(0);
+        setThreadMessages([]);
+        setSelectedMessagePeer(null);
+        setIsMessagesModalOpen(false);
+        setViewedProfile(null);
+        setIsProfileModalOpen(false);
+      }
+    }).data.subscription;
+
+    return () => {
+      isMounted = false;
+      subscription?.unsubscribe();
+    };
+  }, []);
 
   // Dynamic Suggested Profiles: Ranked strictly by engagement (reactions, followers, posts)
   const dynamicallySuggestedCreators = useMemo(() => {
@@ -68,89 +181,205 @@ export default function App() {
     );
   }, [allProfiles, posts, currentUser]);
 
-  // Unread messages count for badges
-  const unreadCount = useMemo(() => {
-    return messages.filter((m) => m.unread).length;
-  }, [messages]);
-
-  // Pull to refresh simulation
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
+    try {
+      const profiles = await loadProfiles(currentUser?.id);
+      const loadedPosts = await loadPosts(profiles, currentUser?.id);
+      setAllProfiles(profiles);
+      setPosts(loadedPosts);
+      setFeedError('');
+    } catch (error) {
+      setFeedError(error instanceof Error ? error.message : 'Could not refresh the feed.');
+    } finally {
       setIsRefreshing(false);
-    }, 1200);
+    }
   };
 
-  // Toggle "Sharp" reaction
-  const handleToggleSharp = (postId: string) => {
-    setPosts((prev) =>
-      prev.map((post) => {
-        if (post.id === postId) {
-          const newStatus = !post.isSharped;
-          return {
-            ...post,
-            isSharped: newStatus,
-            sharpCount: newStatus ? post.sharpCount + 1 : Math.max(0, post.sharpCount - 1),
-          };
-        }
-        return post;
-      })
-    );
+  const refreshMessageInbox = async () => {
+    if (!currentUser) return;
+    setIsMessagesLoading(true);
+    setMessagesError('');
+    try {
+      const inbox = await loadMessageInbox(currentUser.id);
+      setMessages(inbox.conversations);
+      setUnreadCount(inbox.unreadCount);
+    } catch (error) {
+      setMessagesError(error instanceof Error ? error.message : 'Could not load messages.');
+    } finally {
+      setIsMessagesLoading(false);
+    }
   };
 
-  // Toggle "Boza" reaction
-  const handleToggleBoza = (postId: string) => {
-    setPosts((prev) =>
-      prev.map((post) => {
-        if (post.id === postId) {
-          const newStatus = !post.isBozaed;
-          return {
-            ...post,
-            isBozaed: newStatus,
-            bozaCount: newStatus ? post.bozaCount + 1 : Math.max(0, post.bozaCount - 1),
-          };
-        }
-        return post;
-      })
-    );
+  const handleOpenMessages = () => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    messageViewRequestId.current += 1;
+    setSelectedMessagePeer(null);
+    setThreadMessages([]);
+    setIsThreadLoading(false);
+    setIsMessagesModalOpen(true);
+    void refreshMessageInbox();
   };
 
-  // Toggle "Mlandele" / "Umlandele" (Follow/Unfollow)
-  const handleToggleFollow = (identifier: string) => {
-    // 1. Update posts
-    setPosts((prevPosts) =>
-      prevPosts.map((p) => {
-        if (p.authorHandle === identifier || p.id === identifier) {
-          return { ...p, isFollowingAuthor: !p.isFollowingAuthor };
-        }
-        return p;
-      })
-    );
+  const handleOpenMessageConversation = async (peerId: string) => {
+    if (!currentUser) return;
+    const requestId = ++messageViewRequestId.current;
+    const knownPeer = allProfiles.find((profile) => profile.id === peerId);
+    setSelectedMessagePeer(knownPeer || null);
+    setThreadMessages([]);
+    setIsThreadLoading(true);
+    setMessagesError('');
+    try {
+      const conversation = await loadMessageConversation(currentUser.id, peerId);
+      if (requestId !== messageViewRequestId.current) return;
+      setSelectedMessagePeer(conversation.peer);
+      setThreadMessages(conversation.messages);
+      const inbox = await loadMessageInbox(currentUser.id);
+      if (requestId !== messageViewRequestId.current) return;
+      setMessages(inbox.conversations);
+      setUnreadCount(inbox.unreadCount);
+    } catch (error) {
+      if (requestId === messageViewRequestId.current) {
+        setMessagesError(
+          error instanceof Error ? error.message : 'Could not open this conversation.'
+        );
+      }
+    } finally {
+      if (requestId === messageViewRequestId.current) setIsThreadLoading(false);
+    }
+  };
 
-    // 2. Update creator profiles list
-    setAllProfiles((prevCreators) =>
-      prevCreators.map((c) => {
-        if (c.handle === identifier || c.id === identifier) {
-          const nextState = !c.isFollowing;
+  const handleCloseMessageConversation = () => {
+    messageViewRequestId.current += 1;
+    setSelectedMessagePeer(null);
+    setThreadMessages([]);
+    setIsThreadLoading(false);
+    void refreshMessageInbox();
+  };
+
+  const handleSendDirectMessage = async (peerId: string, content: string) => {
+    if (!currentUser) throw new Error('Sign in to send a message.');
+    const requestId = messageViewRequestId.current;
+    const message = await sendDirectMessage(currentUser, peerId, content);
+    if (requestId === messageViewRequestId.current) {
+      setThreadMessages((previous) => [...previous, message]);
+    }
+    await refreshMessageInbox();
+  };
+
+  const handleStartDirectMessage = async (handle: string, content: string) => {
+    if (!currentUser) throw new Error('Sign in to send a message.');
+    const requestId = messageViewRequestId.current;
+    const result = await startDirectMessage(currentUser, handle, content);
+    if (requestId !== messageViewRequestId.current) return;
+    setSelectedMessagePeer(result.peer);
+    setThreadMessages([result.message]);
+    await refreshMessageInbox();
+  };
+
+  const handleCloseMessages = () => {
+    messageViewRequestId.current += 1;
+    setIsMessagesModalOpen(false);
+    setSelectedMessagePeer(null);
+    setThreadMessages([]);
+    setIsThreadLoading(false);
+  };
+
+  const handleToggleReaction = async (postId: string, reaction: 'sharp' | 'boza') => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    const post = posts.find((item) => item.id === postId);
+    if (!post) return;
+    const actionKey = `${postId}:${reaction}`;
+    if (pendingInteractions.has(actionKey)) return;
+    const isActive = reaction === 'sharp' ? post.isSharped : post.isBozaed;
+
+    setPendingInteractions((pending) => new Set(pending).add(actionKey));
+    try {
+      await setPostReaction(currentUser.id, postId, reaction, !isActive);
+      setPosts((previousPosts) =>
+        previousPosts.map((item) => {
+          if (item.id !== postId) return item;
+          if (reaction === 'sharp') {
+            return {
+              ...item,
+              isSharped: !isActive,
+              sharpCount: Math.max(0, item.sharpCount + (isActive ? -1 : 1)),
+            };
+          }
           return {
-            ...c,
-            isFollowing: nextState,
-            followersCount: nextState ? c.followersCount + 1 : Math.max(0, c.followersCount - 1),
+            ...item,
+            isBozaed: !isActive,
+            bozaCount: Math.max(0, item.bozaCount + (isActive ? -1 : 1)),
           };
-        }
-        return c;
-      })
-    );
+        })
+      );
+    } catch (error) {
+      Alert.alert(
+        'Could not save reaction',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setPendingInteractions((pending) => {
+        const next = new Set(pending);
+        next.delete(actionKey);
+        return next;
+      });
+    }
+  };
 
-    // 3. Update viewed profile if modal is open
-    if (viewedProfile && ('handle' in viewedProfile) && viewedProfile.handle === identifier) {
-      const isFollowingCurrent = 'isFollowing' in viewedProfile ? !viewedProfile.isFollowing : true;
-      setViewedProfile({
-        ...viewedProfile,
-        isFollowing: isFollowingCurrent,
-        followersCount: isFollowingCurrent
-          ? viewedProfile.followersCount + 1
-          : Math.max(0, viewedProfile.followersCount - 1),
+  const handleToggleSharp = (postId: string) => handleToggleReaction(postId, 'sharp');
+  const handleToggleBoza = (postId: string) => handleToggleReaction(postId, 'boza');
+
+  const handleToggleFollow = async (identifier: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    const profile = allProfiles.find(
+      (candidate) => candidate.id === identifier || candidate.handle === identifier
+    );
+    if (!profile || profile.id === currentUser.id) return;
+    const actionKey = `follow:${profile.id}`;
+    if (pendingInteractions.has(actionKey)) return;
+    const isFollowing = !!profile.isFollowing;
+
+    setPendingInteractions((pending) => new Set(pending).add(actionKey));
+    try {
+      await setFollow(currentUser.id, profile.id, !isFollowing);
+      const updatedProfile = {
+        ...profile,
+        isFollowing: !isFollowing,
+        followersCount: Math.max(0, profile.followersCount + (isFollowing ? -1 : 1)),
+      };
+      setAllProfiles((previous) =>
+        previous.map((item) => item.id === profile.id ? updatedProfile : item)
+      );
+      setPosts((previous) =>
+        previous.map((item) => item.authorHandle === profile.handle
+          ? { ...item, isFollowingAuthor: !isFollowing }
+          : item)
+      );
+      setViewedProfile((previous) =>
+        previous?.id === profile.id ? { ...previous, ...updatedProfile } : previous
+      );
+    } catch (error) {
+      Alert.alert(
+        'Could not update follow',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setPendingInteractions((pending) => {
+        const next = new Set(pending);
+        next.delete(actionKey);
+        return next;
       });
     }
   };
@@ -178,182 +407,190 @@ export default function App() {
     const creator = allProfiles.find((c) => c.handle === authorHandle);
     if (creator) {
       handleOpenProfile(creator);
-      return;
-    }
-
-    // Fallback: construct profile from post
-    const post = posts.find((p) => p.authorHandle === authorHandle);
-    if (post) {
-      const syntheticProfile: UserProfile = {
-        id: `usr_${authorHandle}`,
-        handle: post.authorHandle,
-        displayName: post.authorName,
-        avatarUrl: post.authorAvatar,
-        bio: `Township creator sharing moments on KasiVibe 📍🇿🇦`,
-        kasi: post.authorKasi || 'South Africa',
-        country: post.authorCountry || 'South Africa',
-        followersCount: 820,
-        followingCount: 190,
-        postsCount: 12,
-        isVerified: post.isVerified,
-        isFollowing: !!post.isFollowingAuthor,
-        joinedDate: '2024',
-      };
-      handleOpenProfile(syntheticProfile);
     }
   };
 
   // Update Profile (Bio, Kasi, Country, Display Name, Avatar)
-  const handleUpdateProfile = (updatedData: {
+  const handleUpdateProfile = async (updatedData: {
     bio: string;
     kasi: string;
     country?: string;
     displayName?: string;
-    avatarUrl?: string;
+    avatarUri?: string;
   }) => {
-    if (currentUser) {
-      const updatedUser: AuthUser = {
-        ...currentUser,
-        bio: updatedData.bio,
-        kasi: updatedData.kasi,
-        country: updatedData.country || currentUser.country,
-        displayName: updatedData.displayName || currentUser.displayName,
-        avatarUrl: updatedData.avatarUrl || currentUser.avatarUrl,
-      };
+    if (!currentUser) return;
+    const updatedUser = await updateProfile(currentUser, updatedData);
 
-      setCurrentUser(updatedUser);
-      setViewedProfile(updatedUser);
-
-      // Update in allProfiles
-      setAllProfiles((prev) =>
-        prev.map((p) => (p.handle === currentUser.handle ? { ...p, ...updatedUser } : p))
-      );
-
-      // Update any posts created by currentUser
-      if (updatedData.avatarUrl || updatedData.displayName || updatedData.kasi) {
-        setPosts((prevPosts) =>
-          prevPosts.map((p) => {
-            if (p.authorHandle === currentUser.handle) {
-              return {
-                ...p,
-                authorAvatar: updatedData.avatarUrl || p.authorAvatar,
-                authorName: updatedData.displayName || p.authorName,
-                authorKasi: updatedData.kasi || p.authorKasi,
-                authorCountry: updatedData.country || p.authorCountry,
-              };
+    setCurrentUser(updatedUser);
+    setViewedProfile(updatedUser);
+    setAllProfiles((prev) =>
+      prev.map((profile) => (profile.id === updatedUser.id ? { ...profile, ...updatedUser } : profile))
+    );
+    setPosts((prevPosts) =>
+      prevPosts.map((post) =>
+        post.authorHandle === updatedUser.handle
+          ? {
+              ...post,
+              authorAvatar: updatedUser.avatarUrl,
+              authorName: updatedUser.displayName,
+              authorKasi: updatedUser.kasi,
+              authorCountry: updatedUser.country,
             }
-            return p;
-          })
-        );
-      }
+          : post
+      )
+    );
+  };
+
+  const handleOpenCreatePost = () => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
     }
+    setIsCreateModalOpen(true);
   };
 
   // Sign out
-  const handleSignOut = () => {
-    setCurrentUser(null);
-    setIsProfileModalOpen(false);
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      setCurrentUser(null);
+      setIsProfileModalOpen(false);
+    } catch (error) {
+      Alert.alert(
+        'Could not sign out',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
   };
 
-  // Auth Success: register new user and display profile
+  const handleAuthSubmit = async (
+    details: RegistrationDetails & { mode: 'SIGN_UP' | 'SIGN_IN' }
+  ): Promise<RegistrationResult> => {
+    if (details.mode === 'SIGN_IN') {
+      return { user: await signIn(details.email, details.password) };
+    }
+    return signUp(details);
+  };
+
   const handleAuthSuccess = (newUser: AuthUser) => {
     setCurrentUser(newUser);
     setViewedProfile(newUser);
-
-    // Register user profile into allProfiles
     setAllProfiles((prev) => {
-      if (prev.some((p) => p.handle.toLowerCase() === newUser.handle.toLowerCase())) {
-        return prev;
-      }
-      return [
-        {
-          id: newUser.id,
-          handle: newUser.handle,
-          displayName: newUser.displayName,
-          avatarUrl: newUser.avatarUrl,
-          bio: newUser.bio,
-          kasi: newUser.kasi,
-          country: newUser.country,
-          followersCount: newUser.followersCount,
-          followingCount: newUser.followingCount,
-          postsCount: 0,
-          joinedDate: 'Just now',
-        },
-        ...prev,
-      ];
+      const existingProfile = prev.find((profile) => profile.id === newUser.id);
+      const newProfile: UserProfile = {
+        ...newUser,
+        postsCount: existingProfile?.postsCount || 0,
+        joinedDate: existingProfile?.joinedDate || new Date().toLocaleDateString(),
+      };
+      return [newProfile, ...prev.filter((profile) => profile.id !== newUser.id)];
     });
-
     setIsProfileModalOpen(true);
+    void (async () => {
+      try {
+        const profiles = await loadProfiles(newUser.id);
+        const loadedPosts = await loadPosts(profiles, newUser.id);
+        setAllProfiles(profiles);
+        setPosts(loadedPosts);
+        const inbox = await loadMessageInbox(newUser.id);
+        setMessages(inbox.conversations);
+        setUnreadCount(inbox.unreadCount);
+        setMessagesError('');
+      } catch (error) {
+        setMessagesError(
+          error instanceof Error ? error.message : 'Could not refresh your data.'
+        );
+      }
+    })();
   };
 
-  // Add Comment
-  const handleAddComment = (postId: string, text: string) => {
-    const newComment = {
-      id: `c_${Date.now()}`,
-      authorName: currentUser ? currentUser.handle : 'Kasi_Guest',
-      authorAvatar: currentUser
-        ? currentUser.avatarUrl
-        : 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
-      text,
-      timestamp: 'Just now',
-      likes: 0,
-    };
+  const handleOpenComments = async (post: Post) => {
+    activeCommentPostId.current = post.id;
+    setActiveCommentPost({ ...post, comments: [] });
+    setAreCommentsLoading(true);
+    setCommentsError('');
+    try {
+      const comments = await loadPostComments(post.id, currentUser?.id);
+      if (activeCommentPostId.current !== post.id) return;
+      setActiveCommentPost((active) => active?.id === post.id ? { ...active, comments } : active);
+      setPosts((previous) =>
+        previous.map((item) => item.id === post.id ? { ...item, comments } : item)
+      );
+    } catch (error) {
+      if (activeCommentPostId.current === post.id) {
+        setCommentsError(error instanceof Error ? error.message : 'Could not load comments.');
+      }
+    } finally {
+      if (activeCommentPostId.current === post.id) setAreCommentsLoading(false);
+    }
+  };
+
+  const handleAddComment = async (postId: string, text: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      throw new Error('Sign in to add a comment.');
+    }
+
+    const newComment = await createPostComment(currentUser, postId, text);
 
     setPosts((prev) =>
       prev.map((post) => {
         if (post.id === postId) {
-          const updatedComments = [newComment, ...post.comments];
+          const updatedComments = [newComment, ...post.comments.filter((comment) => comment.id !== newComment.id)];
           const updatedPost = {
             ...post,
             comments: updatedComments,
-            commentsCount: updatedComments.length,
+            commentsCount: post.commentsCount + 1,
           };
-          if (activeCommentPost && activeCommentPost.id === postId) {
-            setActiveCommentPost(updatedPost);
-          }
           return updatedPost;
         }
         return post;
       })
     );
+    setActiveCommentPost((active) => {
+      if (!active || active.id !== postId) return active;
+      return {
+        ...active,
+        comments: [newComment, ...active.comments.filter((comment) => comment.id !== newComment.id)],
+        commentsCount: active.commentsCount + 1,
+      };
+    });
   };
 
-  // Create New Post supporting multi-format combinations: Text, Images, Videos, Links
-  const handleCreatePost = (postData: NewPostData) => {
-    const newPost: Post = {
-      id: `post_${Date.now()}`,
-      authorName: currentUser ? currentUser.displayName : 'Community Creator',
-      authorHandle: currentUser ? currentUser.handle : 'kasi_creator',
-      authorAvatar: currentUser
-        ? currentUser.avatarUrl
-        : 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-      authorKasi: currentUser ? currentUser.kasi : 'Soweto',
-      authorCountry: currentUser?.country || 'South Africa',
-      isVerified: true,
-      content: postData.content,
-      hashtags: postData.hashtags,
-      mediaType: postData.mediaType || 'none',
-      mediaUrl: postData.mediaUrl,
-      linkUrl: postData.linkUrl,
-      linkTitle: postData.linkTitle,
-      viewsCount: '1',
-      sharesCount: '0',
-      timeAgo: 'Just now',
-      sharpCount: 0,
-      bozaCount: 0,
-      commentsCount: 0,
-      isSharped: false,
-      isBozaed: false,
-      isFollowingAuthor: false,
-      comments: [],
-    };
-
-    setPosts([newPost, ...posts]);
+  const handleToggleCommentLike = async (commentId: string, isLiked: boolean) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      throw new Error('Sign in to like a comment.');
+    }
+    await setCommentLike(currentUser.id, commentId, isLiked);
+    const updateComments = (comments: Post['comments']) =>
+      comments.map((comment) => comment.id === commentId
+        ? {
+            ...comment,
+            isLiked,
+            likes: Math.max(0, comment.likes + (isLiked ? 1 : -1)),
+          }
+        : comment);
+    setPosts((previous) =>
+      previous.map((post) => ({ ...post, comments: updateComments(post.comments) }))
+    );
+    setActiveCommentPost((active) =>
+      active ? { ...active, comments: updateComments(active.comments) } : active
+    );
   };
 
-  // Mark all messages as read
-  const handleMarkAllMessagesRead = () => {
-    setMessages((prev) => prev.map((m) => ({ ...m, unread: false })));
+  const handleCreatePost = async (postData: NewPostData) => {
+    if (!currentUser) {
+      throw new Error('Sign in before publishing a post.');
+    }
+    const newPost = await createPost(currentUser, postData);
+    setPosts((previousPosts) => [newPost, ...previousPosts]);
+    setAllProfiles((profiles) =>
+      profiles.map((profile) =>
+        profile.id === currentUser.id
+          ? { ...profile, postsCount: profile.postsCount + 1 }
+          : profile
+      )
+    );
   };
 
   // Filter posts based on active tab, hashtag filter, and search query
@@ -409,8 +646,8 @@ export default function App() {
                 activeTab={activeTab}
                 onSelectTab={setActiveTab}
                 unreadMessagesCount={unreadCount}
-                onOpenMessages={() => setIsMessagesModalOpen(true)}
-                onOpenCreatePost={() => setIsCreateModalOpen(true)}
+                onOpenMessages={handleOpenMessages}
+                onOpenCreatePost={handleOpenCreatePost}
                 currentUser={currentUser}
                 onOpenProfile={() => handleOpenProfile()}
                 onOpenAuth={() => setIsAuthModalOpen(true)}
@@ -423,8 +660,8 @@ export default function App() {
               {isMobile && (
                 <Header
                   unreadMessagesCount={unreadCount}
-                  onOpenCreatePost={() => setIsCreateModalOpen(true)}
-                  onOpenMessages={() => setIsMessagesModalOpen(true)}
+                  onOpenCreatePost={handleOpenCreatePost}
+                  onOpenMessages={handleOpenMessages}
                   activeTab={activeTab}
                   onSelectTab={setActiveTab}
                   onOpenProfile={() => handleOpenProfile()}
@@ -464,13 +701,55 @@ export default function App() {
                     post={item}
                     onToggleSharp={handleToggleSharp}
                     onToggleBoza={handleToggleBoza}
-                    onOpenComments={(p) => setActiveCommentPost(p)}
+                    onOpenComments={handleOpenComments}
                     onSelectHashtag={(tag) => setSelectedTagFilter(tag)}
                     onToggleFollow={handleToggleFollow}
                     onOpenAuthorProfile={handleOpenAuthorProfile}
+                    pendingInteractions={pendingInteractions}
                   />
                 )}
                 contentContainerStyle={styles.feedContent}
+                ListEmptyComponent={
+                  <View style={styles.emptyState}>
+                    {isLoading ? (
+                      <ActivityIndicator size="large" color={Colors.cyanPrimary} />
+                    ) : (
+                      <>
+                        <Text style={styles.emptyTitle}>
+                          {feedError
+                            ? isSupabaseConfigured
+                              ? 'Could not load KasiVibe'
+                              : 'KasiVibe is not connected yet'
+                            : posts.length > 0
+                              ? 'No posts match your filters'
+                              : 'Your feed starts here'}
+                        </Text>
+                        <Text style={styles.emptyMessage}>
+                          {feedError ||
+                            (posts.length > 0
+                              ? 'Try clearing the active filters or search.'
+                              : 'Share a moment from your community, or come back when someone posts.')}
+                        </Text>
+                        {feedError ? (
+                          isSupabaseConfigured && (
+                            <TouchableOpacity style={styles.emptyAction} onPress={onRefresh}>
+                              <Text style={styles.emptyActionText}>Try again</Text>
+                            </TouchableOpacity>
+                          )
+                        ) : (
+                          <TouchableOpacity
+                            style={styles.emptyAction}
+                            onPress={currentUser ? handleOpenCreatePost : () => setIsAuthModalOpen(true)}
+                          >
+                            <Text style={styles.emptyActionText}>
+                              {currentUser ? 'Create a post' : 'Create your profile'}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </>
+                    )}
+                  </View>
+                }
                 refreshControl={
                   <RefreshControl
                     refreshing={isRefreshing}
@@ -509,21 +788,42 @@ export default function App() {
           <CommentsModal
             visible={!!activeCommentPost}
             post={activeCommentPost}
-            onClose={() => setActiveCommentPost(null)}
+            currentUserAvatar={currentUser?.avatarUrl}
+            loading={areCommentsLoading}
+            error={commentsError}
+            onClose={() => {
+              activeCommentPostId.current = null;
+              setActiveCommentPost(null);
+              setAreCommentsLoading(false);
+              setCommentsError('');
+            }}
             onAddComment={handleAddComment}
+            onRetry={() => activeCommentPost && void handleOpenComments(activeCommentPost)}
+            onToggleLike={handleToggleCommentLike}
           />
 
           <MessagesModal
             visible={isMessagesModalOpen}
-            messages={messages}
-            onClose={() => setIsMessagesModalOpen(false)}
-            onMarkAllAsRead={handleMarkAllMessagesRead}
+            currentUserId={currentUser?.id || ''}
+            conversations={messages}
+            threadMessages={threadMessages}
+            selectedPeer={selectedMessagePeer}
+            isLoading={isMessagesLoading}
+            isThreadLoading={isThreadLoading}
+            error={messagesError}
+            onClose={handleCloseMessages}
+            onBack={handleCloseMessageConversation}
+            onRefresh={() => void refreshMessageInbox()}
+            onOpenConversation={(peerId) => void handleOpenMessageConversation(peerId)}
+            onSendMessage={handleSendDirectMessage}
+            onStartConversation={handleStartDirectMessage}
           />
 
           <AuthModal
             visible={isAuthModalOpen}
             onClose={() => setIsAuthModalOpen(false)}
             onSuccess={handleAuthSuccess}
+            onSubmit={handleAuthSubmit}
           />
 
           <ProfileModal
@@ -574,6 +874,38 @@ const styles = StyleSheet.create({
   feedContent: {
     paddingTop: 10,
     paddingBottom: 40,
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 72,
+  },
+  emptyTitle: {
+    color: Colors.textPrimary,
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginTop: 18,
+  },
+  emptyMessage: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  emptyAction: {
+    backgroundColor: Colors.cyanPrimary,
+    borderRadius: 20,
+    marginTop: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  emptyActionText: {
+    color: Colors.buttonTextDark,
+    fontSize: 13,
+    fontWeight: '800',
   },
   filterBar: {
     flexDirection: 'row',

@@ -1,65 +1,35 @@
-# 🇿🇦 KasiVibe Mobile App
+# KasiVibe
 
-Cross-platform social and community creator application built with **React Native**, **Expo**, and **TypeScript** matching the exact UI design from the mockups.
+Cross-platform community and creator app built with Expo, React Native, and TypeScript.
 
-## ✨ Features
+## Production setup
 
-- **Pixel-Accurate KasiVibe Dark Theme**:
-  - Top navigation bar featuring the golden `+` (Create Post) button, custom community logo with orange smile arc, and paper plane Direct Messages button with unread count badge (`7`).
-  - Centered `HOME` tab indicator with cyan accent underline.
-- **Authentic Township Content & Custom Reactions**:
-  - `👍 Sharp` button: interactive South African slang like reaction with live count and toggling.
-  - `💬` Comment button: opens an interactive bottom sheet to view and post comments with real-time feedback.
-  - `🔥 Boza` button: interactive township "Boss/Champ" reaction with live counter.
-- **Rich Media Cards**:
-  - Photo posts (Langa community street art mural).
-  - Video posts with play/pause interaction overlay.
-  - Interactive clickable hashtags (`#KasiVibe`, `#StreetArt`, `#SouthAfrica`).
-- **Interactive Modals**:
-  - **Create Post Modal**: Type caption, select trending hashtags, pick media preview, and publish to the live feed.
-  - **Comments Sheet**: View discussion, like individual comments, and add new comments.
-  - **Direct Messages Sheet**: Preview incoming DMs, mark all as read (clears badge counter).
-  - Pull-to-refresh feed simulation.
+KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, profiles, feed posts, and uploaded media.
 
-## 🚀 Running the App
+1. Create a Supabase project and copy `.env.example` to `.env.local`.
+2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project Connect/API settings. These are client-side values; never put a `service_role` key in the app.
+3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. The migrations create the core schema, social interactions, and direct messaging.
+4. Configure Supabase Auth email confirmation and allowed redirect URLs for the web and mobile app environments.
+5. Restart Expo after setting environment variables:
 
-### Start the Dev Server
+   ```bash
+   npx expo start
+   ```
+
+The migration creates the profile and post tables, profile-creation trigger, row-level security policies, and public `avatars` and `post-media` buckets. Users can only upload to their own storage folder. The post-media bucket has a 50 MB file limit.
+
+Uploaded video files are served directly from Supabase Storage and played using Expo Video. MP4/H.264 is the most broadly compatible format; Supabase Storage does not transcode uploaded video. Supabase recommends resumable/TUS uploads for files larger than 6 MB, so add that upload path before relying on larger clips in production.
+
+## Development and validation
+
 ```bash
 npx expo start
+npx expo lint
+npx tsc --noEmit
 ```
 
-### Run on Mobile (Android & iOS)
-- Install **Expo Go** on your physical phone (from Google Play Store or Apple App Store).
-- Run `npx expo start` and scan the QR code with your phone camera or Expo Go.
+Web builds can be exported with:
 
-### Run on Web (Browser)
 ```bash
-npm run web
-# or
-npx expo start --web
+npm run build
 ```
-
-### Run on Android Emulator
-```bash
-npm run android
-```
-
-### Run on iOS Simulator (macOS only)
-```bash
-npm run ios
-```
-
-## 🛠️ Verification & Quality Checks
-
-- **TypeScript Typecheck**:
-  ```bash
-  npx tsc --noEmit
-  ```
-- **Linter**:
-  ```bash
-  npx eslint .
-  ```
-- **Expo Doctor Health Check**:
-  ```bash
-  npx expo-doctor
-  ```

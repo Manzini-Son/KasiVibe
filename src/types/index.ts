@@ -5,6 +5,7 @@ export interface Comment {
   text: string;
   timestamp: string;
   likes: number;
+  isLiked?: boolean;
 }
 
 export interface Post {
@@ -35,11 +36,23 @@ export interface Post {
 
 export interface DirectMessage {
   id: string;
+  peerId: string;
+  peerHandle: string;
   senderName: string;
   senderAvatar: string;
   message: string;
   time: string;
   unread: boolean;
+  unreadCount: number;
+}
+
+export interface ConversationMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  content: string;
+  createdAt: string;
 }
 
 export interface UserProfile {

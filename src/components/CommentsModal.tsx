@@ -10,6 +10,8 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { Post, Comment } from '../types';
@@ -18,41 +20,80 @@ import { Colors } from '../theme/colors';
 interface CommentsModalProps {
   visible: boolean;
   post: Post | null;
+  currentUserAvatar?: string;
+  loading?: boolean;
+  error?: string;
   onClose: () => void;
-  onAddComment: (postId: string, text: string) => void;
+  onRetry: () => void;
+  onToggleLike: (commentId: string, isLiked: boolean) => Promise<void>;
+  onAddComment: (postId: string, text: string) => Promise<void>;
 }
 
 export const CommentsModal: React.FC<CommentsModalProps> = ({
   visible,
   post,
+  currentUserAvatar,
+  loading = false,
+  error = '',
   onClose,
+  onRetry,
+  onToggleLike,
   onAddComment,
 }) => {
   const [commentText, setCommentText] = useState('');
-  const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
+  const [pendingLikes, setPendingLikes] = useState<Set<string>>(new Set());
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!post) return null;
 
-  const handleSend = () => {
-    if (!commentText.trim()) return;
-    onAddComment(post.id, commentText.trim());
-    setCommentText('');
+  const handleSend = async () => {
+    if (!commentText.trim() || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await onAddComment(post.id, commentText.trim());
+      setCommentText('');
+    } catch (submitError) {
+      Alert.alert(
+        'Could not add comment',
+        submitError instanceof Error ? submitError.message : 'Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const toggleLikeComment = (commentId: string) => {
-    setLikedComments((prev) => ({
-      ...prev,
-      [commentId]: !prev[commentId],
-    }));
+  const toggleLikeComment = async (comment: Comment) => {
+    if (pendingLikes.has(comment.id)) return;
+    setPendingLikes((pending) => new Set(pending).add(comment.id));
+    try {
+      await onToggleLike(comment.id, !comment.isLiked);
+    } catch (error) {
+      Alert.alert(
+        'Could not update comment like',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setPendingLikes((pending) => {
+        const next = new Set(pending);
+        next.delete(comment.id);
+        return next;
+      });
+    }
   };
 
   const renderCommentItem = ({ item }: { item: Comment }) => {
-    const isLiked = !!likedComments[item.id];
-    const likesDisplay = item.likes + (isLiked ? 1 : 0);
+    const isLiked = !!item.isLiked;
+    const likesDisplay = item.likes;
 
     return (
       <View style={styles.commentItem}>
-        <Image source={{ uri: item.authorAvatar }} style={styles.commentAvatar} />
+        {item.authorAvatar ? (
+          <Image source={{ uri: item.authorAvatar }} style={styles.commentAvatar} />
+        ) : (
+          <View style={[styles.commentAvatar, styles.avatarFallback]}>
+            <Feather name="user" size={16} color={Colors.cyanPrimary} />
+          </View>
+        )}
         <View style={styles.commentBody}>
           <View style={styles.commentHeader}>
             <Text style={styles.commentAuthor}>{item.authorName}</Text>
@@ -63,7 +104,8 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
 
         <TouchableOpacity
           style={styles.commentLikeBtn}
-          onPress={() => toggleLikeComment(item.id)}
+          onPress={() => void toggleLikeComment(item)}
+          disabled={pendingLikes.has(item.id)}
         >
           <Ionicons
             name={isLiked ? 'heart' : 'heart-outline'}
@@ -97,7 +139,7 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             <View style={styles.dragIndicator} />
             <View style={styles.titleRow}>
               <Text style={styles.sheetTitle}>
-                Comments ({post.comments.length})
+                Comments ({post.commentsCount})
               </Text>
               <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
                 <Ionicons name="close" size={22} color={Colors.textSecondary} />
@@ -115,20 +157,38 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             persistentScrollbar={true}
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
-                <Feather name="message-circle" size={36} color={Colors.textMuted} />
-                <Text style={styles.emptyText}>Be the first to share a thought!</Text>
+                {loading ? (
+                  <ActivityIndicator size="small" color={Colors.cyanPrimary} />
+                ) : error ? (
+                  <>
+                    <Text style={styles.errorText}>{error}</Text>
+                    <TouchableOpacity onPress={onRetry} style={styles.retryButton}>
+                      <Text style={styles.retryText}>Try again</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <Feather name="message-circle" size={36} color={Colors.textMuted} />
+                    <Text style={styles.emptyText}>
+                      {post.commentsCount > 0
+                        ? 'Showing the latest comments.'
+                        : 'Be the first to share a thought!'}
+                    </Text>
+                  </>
+                )}
               </View>
             }
           />
 
           {/* New Comment Input Row */}
           <View style={styles.inputBar}>
-            <Image
-              source={{
-                uri: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-              }}
-              style={styles.inputAvatar}
-            />
+            {currentUserAvatar ? (
+              <Image source={{ uri: currentUserAvatar }} style={styles.inputAvatar} />
+            ) : (
+              <View style={[styles.inputAvatar, styles.avatarFallback]}>
+                <Feather name="user" size={16} color={Colors.cyanPrimary} />
+              </View>
+            )}
             <TextInput
               style={styles.input}
               placeholder="Add a comment to the Kasi..."
@@ -137,10 +197,12 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
               onChangeText={setCommentText}
               onSubmitEditing={handleSend}
               returnKeyType="send"
+              maxLength={2000}
+              editable={!isSubmitting}
             />
             <TouchableOpacity
               onPress={handleSend}
-              disabled={!commentText.trim()}
+              disabled={!commentText.trim() || isSubmitting}
               style={[
                 styles.sendBtn,
                 !commentText.trim() && styles.sendBtnDisabled,
@@ -213,6 +275,11 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     backgroundColor: Colors.inputBackground,
   },
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#171C27',
+  },
   commentBody: {
     flex: 1,
     marginLeft: 12,
@@ -260,6 +327,22 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 13,
     marginTop: 8,
+  },
+  errorText: {
+    color: Colors.accentRed,
+    textAlign: 'center',
+    fontSize: 13,
+  },
+  retryButton: {
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: Colors.inputBackground,
+  },
+  retryText: {
+    color: Colors.cyanPrimary,
+    fontWeight: '700',
   },
   inputBar: {
     flexDirection: 'row',

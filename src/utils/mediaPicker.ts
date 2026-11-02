@@ -6,6 +6,9 @@ export interface PickMediaResult {
   uri?: string;
   type?: 'image' | 'video';
   duration?: number | null;
+  fileName?: string | null;
+  mimeType?: string;
+  fileSize?: number;
 }
 
 /**
@@ -40,6 +43,9 @@ export async function takePhotoWithCamera(): Promise<PickMediaResult> {
       cancelled: false,
       uri: asset.uri,
       type: 'image',
+      fileName: asset.fileName,
+      mimeType: asset.mimeType,
+      fileSize: asset.fileSize,
     };
   } catch (err: any) {
     Alert.alert('Camera Error', err?.message || 'Could not open camera.');
@@ -79,6 +85,9 @@ export async function pickImageFromGallery(aspectSquare = true): Promise<PickMed
       cancelled: false,
       uri: asset.uri,
       type: 'image',
+      fileName: asset.fileName,
+      mimeType: asset.mimeType,
+      fileSize: asset.fileSize,
     };
   } catch (err: any) {
     Alert.alert('Gallery Error', err?.message || 'Could not access gallery.');
@@ -118,6 +127,9 @@ export async function pickVideoFromGallery(): Promise<PickMediaResult> {
       uri: asset.uri,
       type: 'video',
       duration: asset.duration,
+      fileName: asset.fileName,
+      mimeType: asset.mimeType,
+      fileSize: asset.fileSize,
     };
   } catch (err: any) {
     Alert.alert('Video Gallery Error', err?.message || 'Could not access videos.');
@@ -157,6 +169,9 @@ export async function recordVideoWithCamera(): Promise<PickMediaResult> {
       uri: asset.uri,
       type: 'video',
       duration: asset.duration,
+      fileName: asset.fileName,
+      mimeType: asset.mimeType,
+      fileSize: asset.fileSize,
     };
   } catch (err: any) {
     Alert.alert('Camera Error', err?.message || 'Could not record video.');

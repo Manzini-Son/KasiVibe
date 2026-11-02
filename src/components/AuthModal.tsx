@@ -10,24 +10,39 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
+  Alert,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
-import { POPULAR_KASIS } from '../data/mockPosts';
+import { POPULAR_KASIS } from '../data/locations';
 import { AuthUser } from '../types';
 import { AutocompleteDropdown } from './AutocompleteDropdown';
 import { takePhotoWithCamera, pickImageFromGallery } from '../utils/mediaPicker';
+import { RegistrationResult } from '../services/auth';
 
 interface AuthModalProps {
   visible: boolean;
   onClose: () => void;
   onSuccess: (user: AuthUser) => void;
+  onSubmit: (details: {
+    mode: 'SIGN_UP' | 'SIGN_IN';
+    email: string;
+    password: string;
+    handle: string;
+    displayName: string;
+    country: string;
+    kasi: string;
+    avatarUri?: string;
+    avatarFileName?: string;
+    avatarMimeType?: string;
+  }) => Promise<RegistrationResult>;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   visible,
   onClose,
   onSuccess,
+  onSubmit,
 }) => {
   const [mode, setMode] = useState<'SIGN_UP' | 'SIGN_IN'>('SIGN_UP');
   const [email, setEmail] = useState('');
@@ -38,7 +53,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [selectedCountry, setSelectedCountry] = useState('South Africa');
   const [selectedKasi, setSelectedKasi] = useState('Soweto');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  const [avatarFileName, setAvatarFileName] = useState<string>();
+  const [avatarMimeType, setAvatarMimeType] = useState<string>();
   const [errorMessage, setErrorMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   // Take photo with camera
@@ -46,6 +64,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const res = await takePhotoWithCamera();
     if (!res.cancelled && res.uri) {
       setAvatarUri(res.uri);
+      setAvatarFileName(res.fileName || undefined);
+      setAvatarMimeType(res.mimeType);
     }
   };
 
@@ -54,6 +74,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const res = await pickImageFromGallery(true);
     if (!res.cancelled && res.uri) {
       setAvatarUri(res.uri);
+      setAvatarFileName(res.fileName || undefined);
+      setAvatarMimeType(res.mimeType);
     }
   };
 
@@ -67,8 +89,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const strength = getPasswordStrength();
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     setErrorMessage('');
+    setInfoMessage('');
 
     if (!email.trim() || !password.trim()) {
       setErrorMessage('Please fill in both email and password.');
@@ -86,28 +109,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     setIsLoading(true);
-
-    setTimeout(() => {
-      setIsLoading(false);
-      const cleanHandle = handle.replace(/^@/, '').trim() || email.split('@')[0];
-      const newUser: AuthUser = {
-        id: `usr_${Date.now()}`,
+    try {
+      const result = await onSubmit({
+        mode,
         email: email.trim(),
-        handle: cleanHandle,
-        displayName: displayName.trim() || cleanHandle,
-        avatarUrl:
-          avatarUri ||
-          'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
-        kasi: selectedKasi,
+        password,
+        handle: handle.trim(),
+        displayName: displayName.trim(),
         country: selectedCountry,
-        bio: `Community creator from ${selectedKasi}, ${selectedCountry} 📍🇿🇦`,
-        followersCount: 0,
-        followingCount: 0,
-      };
+        kasi: selectedKasi,
+        avatarUri: avatarUri || undefined,
+        avatarFileName,
+        avatarMimeType,
+      });
 
-      onSuccess(newUser);
-      onClose();
-    }, 500);
+      if (result.user) {
+        onSuccess(result.user);
+        onClose();
+        if (result.message) {
+          Alert.alert('Account created', result.message);
+        }
+      } else {
+        setInfoMessage(result.message || 'Check your email to continue.');
+      }
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Authentication failed. Please try again.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -145,6 +176,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               style={[styles.tab, mode === 'SIGN_UP' && styles.activeTab]}
               onPress={() => {
                 setErrorMessage('');
+                setInfoMessage('');
                 setMode('SIGN_UP');
               }}
             >
@@ -156,6 +188,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               style={[styles.tab, mode === 'SIGN_IN' && styles.activeTab]}
               onPress={() => {
                 setErrorMessage('');
+                setInfoMessage('');
                 setMode('SIGN_IN');
               }}
             >
@@ -210,7 +243,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     {!!avatarUri && (
                       <TouchableOpacity
                         style={[styles.avatarBtn, styles.avatarRemoveBtn]}
-                        onPress={() => setAvatarUri(null)}
+                        onPress={() => {
+                          setAvatarUri(null);
+                          setAvatarFileName(undefined);
+                          setAvatarMimeType(undefined);
+                        }}
                       >
                         <Feather name="trash-2" size={14} color="#FF4757" />
                         <Text style={[styles.avatarBtnText, { color: '#FF4757' }]}>Remove</Text>
@@ -360,6 +397,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <View style={styles.errorBox}>
                 <Feather name="alert-circle" size={16} color="#FF4757" />
                 <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            ) : null}
+            {infoMessage ? (
+              <View style={styles.infoBox}>
+                <Feather name="info" size={16} color={Colors.cyanPrimary} />
+                <Text style={styles.infoText}>{infoMessage}</Text>
               </View>
             ) : null}
 
@@ -530,6 +573,23 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     flex: 1,
     fontWeight: '600',
+  },
+  infoBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: 'rgba(0, 229, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.4)',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 14,
+    gap: 8,
+  },
+  infoText: {
+    color: Colors.textPrimary,
+    fontSize: 12,
+    lineHeight: 18,
+    flex: 1,
   },
   label: {
     color: Colors.textSecondary,

@@ -21,12 +21,15 @@ import {
   pickVideoFromGallery,
   recordVideoWithCamera,
 } from '../utils/mediaPicker';
+import { VideoAttachment } from './VideoAttachment';
 
 export interface NewPostData {
   content: string;
   hashtags: string[];
   mediaType?: 'image' | 'video' | 'none';
-  mediaUrl?: string;
+  mediaUri?: string;
+  mediaFileName?: string;
+  mediaMimeType?: string;
   linkUrl?: string;
   linkTitle?: string;
 }
@@ -35,7 +38,7 @@ interface CreatePostModalProps {
   visible: boolean;
   currentUser?: AuthUser | null;
   onClose: () => void;
-  onSubmitPost: (data: NewPostData) => void;
+  onSubmitPost: (data: NewPostData) => Promise<void>;
 }
 
 const POPULAR_TAGS = ['#KasiVibe', '#StreetCulture', '#MzansiTalent', '#TownshipVibes', '#SouthAfrica', '#Pantsula', '#KotaCulture'];
@@ -53,6 +56,11 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   // Media attachments
   const [mediaUri, setMediaUri] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video' | 'none'>('none');
+  const [mediaFileName, setMediaFileName] = useState<string>();
+  const [mediaMimeType, setMediaMimeType] = useState<string>();
+  const [mediaFileSize, setMediaFileSize] = useState<number>();
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
 
   // Link attachment
   const [isAddingLink, setIsAddingLink] = useState(false);
@@ -83,6 +91,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
       setMediaType('image');
+      setMediaFileName(res.fileName || undefined);
+      setMediaMimeType(res.mimeType);
+      setMediaFileSize(res.fileSize);
     }
   };
 
@@ -91,6 +102,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
       setMediaType('image');
+      setMediaFileName(res.fileName || undefined);
+      setMediaMimeType(res.mimeType);
+      setMediaFileSize(res.fileSize);
     }
   };
 
@@ -100,6 +114,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
       setMediaType('video');
+      setMediaFileName(res.fileName || undefined);
+      setMediaMimeType(res.mimeType);
+      setMediaFileSize(res.fileSize);
     }
   };
 
@@ -108,12 +125,18 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
       setMediaType('video');
+      setMediaFileName(res.fileName || undefined);
+      setMediaMimeType(res.mimeType);
+      setMediaFileSize(res.fileSize);
     }
   };
 
   const handleRemoveMedia = () => {
     setMediaUri(null);
     setMediaType('none');
+    setMediaFileName(undefined);
+    setMediaMimeType(undefined);
+    setMediaFileSize(undefined);
   };
 
   const handleRemoveLink = () => {
@@ -128,9 +151,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   const hasLink = linkUrl.trim().length > 0;
   const canPublish = hasContent || hasMedia || hasLink;
 
-  const handlePost = () => {
+  const handlePost = async () => {
     if (!canPublish) {
       Alert.alert('Post is Empty', 'Please enter text, select a photo/video, or attach a link to post.');
+      return;
+    }
+    if (mediaFileSize && mediaFileSize > 50 * 1024 * 1024) {
+      setPublishError('Media files must be 50 MB or smaller.');
       return;
     }
 
@@ -139,24 +166,38 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       formattedLink = `https://${formattedLink}`;
     }
 
-    onSubmitPost({
-      content: content.trim(),
-      hashtags: selectedTags,
-      mediaType: hasMedia ? mediaType : 'none',
-      mediaUrl: hasMedia && mediaUri ? mediaUri : undefined,
-      linkUrl: formattedLink || undefined,
-      linkTitle: linkTitle.trim() || undefined,
-    });
+    setPublishError('');
+    setIsPublishing(true);
+    try {
+      await onSubmitPost({
+        content: content.trim(),
+        hashtags: selectedTags,
+        mediaType: hasMedia ? mediaType : 'none',
+        mediaUri: hasMedia && mediaUri ? mediaUri : undefined,
+        mediaFileName,
+        mediaMimeType,
+        linkUrl: formattedLink || undefined,
+        linkTitle: linkTitle.trim() || undefined,
+      });
 
-    // Reset form
-    setContent('');
-    setSelectedTags(['#KasiVibe']);
-    setMediaUri(null);
-    setMediaType('none');
-    setLinkUrl('');
-    setLinkTitle('');
-    setIsAddingLink(false);
-    onClose();
+      setContent('');
+      setSelectedTags(['#KasiVibe']);
+      setMediaUri(null);
+      setMediaType('none');
+      setMediaFileName(undefined);
+      setMediaMimeType(undefined);
+      setMediaFileSize(undefined);
+      setLinkUrl('');
+      setLinkTitle('');
+      setIsAddingLink(false);
+      onClose();
+    } catch (error) {
+      setPublishError(
+        error instanceof Error ? error.message : 'Could not publish this post. Please try again.'
+      );
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   return (
@@ -179,13 +220,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             <Text style={styles.modalTitle}>Create Post</Text>
             <TouchableOpacity
               onPress={handlePost}
-              disabled={!canPublish}
+              disabled={!canPublish || isPublishing}
               style={[
                 styles.publishBtn,
-                !canPublish && styles.publishBtnDisabled,
+                (!canPublish || isPublishing) && styles.publishBtnDisabled,
               ]}
             >
-              <Text style={styles.publishBtnText}>Publish</Text>
+              <Text style={styles.publishBtnText}>{isPublishing ? 'Publishing...' : 'Publish'}</Text>
             </TouchableOpacity>
           </View>
 
@@ -199,21 +240,20 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             {/* Author Info Bar */}
             <View style={styles.authorBar}>
               <View style={styles.avatarBorder}>
-                <Image
-                  source={{
-                    uri:
-                      currentUser?.avatarUrl ||
-                      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
-                  }}
-                  style={styles.avatar}
-                />
+                {currentUser?.avatarUrl ? (
+                  <Image source={{ uri: currentUser.avatarUrl }} style={styles.avatar} />
+                ) : (
+                  <View style={[styles.avatar, styles.avatarFallback]}>
+                    <Feather name="user" size={18} color={Colors.cyanPrimary} />
+                  </View>
+                )}
               </View>
               <View style={styles.authorMeta}>
                 <Text style={styles.authorName}>
-                  {currentUser ? currentUser.displayName : 'Community Creator'}
+                  {currentUser?.displayName || 'Sign in to post'}
                 </Text>
                 <Text style={styles.privacyTag}>
-                  📍 {currentUser?.kasi || 'South Africa'} • Public Feed
+                  {currentUser ? `📍 ${currentUser.kasi} • Public Feed` : 'A profile is required to publish'}
                 </Text>
               </View>
             </View>
@@ -235,10 +275,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 {mediaType === 'image' ? (
                   <Image source={{ uri: mediaUri }} style={styles.previewImage} resizeMode="cover" />
                 ) : (
-                  <View style={styles.videoPreviewPlaceholder}>
-                    <Ionicons name="videocam" size={36} color={Colors.cyanPrimary} />
-                    <Text style={styles.videoPreviewText}>Video Attached Ready to Upload</Text>
-                  </View>
+                  <VideoAttachment uri={mediaUri} style={styles.previewImage} />
                 )}
                 <TouchableOpacity
                   style={styles.removeMediaBtn}
@@ -248,7 +285,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                   <Ionicons name="close-circle" size={26} color="#FF4757" />
                 </TouchableOpacity>
               </View>
-            )}
+              )}
+              {publishError ? (
+                <View style={styles.publishErrorBox}>
+                  <Feather name="alert-circle" size={16} color="#FF4757" />
+                  <Text style={styles.publishErrorText}>{publishError}</Text>
+                </View>
+              ) : null}
 
             {/* Link Preview (if attached) */}
             {hasLink && (
@@ -325,6 +368,15 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 >
                   <Feather name="video" size={16} color={Colors.accentGold} />
                   <Text style={[styles.attachBtnText, { color: Colors.accentGold }]}>Video</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.attachBtn}
+                  onPress={handleRecordVideo}
+                  activeOpacity={0.7}
+                >
+                  <Feather name="video" size={16} color={Colors.accentGold} />
+                  <Text style={[styles.attachBtnText, { color: Colors.accentGold }]}>Record</Text>
                 </TouchableOpacity>
 
                 {/* Add Link */}
@@ -459,6 +511,11 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#12151E',
+  },
   authorMeta: {
     flex: 1,
   },
@@ -497,18 +554,20 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 200,
   },
-  videoPreviewPlaceholder: {
-    width: '100%',
-    height: 160,
-    backgroundColor: '#161B26',
-    justifyContent: 'center',
-    alignItems: 'center',
+  publishErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 10,
+    marginBottom: 12,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 71, 87, 0.1)',
   },
-  videoPreviewText: {
-    color: '#FFF',
-    fontSize: 13,
-    fontWeight: '700',
-    marginTop: 8,
+  publishErrorText: {
+    flex: 1,
+    color: '#FF8B95',
+    fontSize: 12,
+    lineHeight: 18,
   },
   removeMediaBtn: {
     position: 'absolute',

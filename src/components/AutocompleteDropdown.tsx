@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Platform,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
@@ -93,7 +92,7 @@ export const AutocompleteDropdown: React.FC<AutocompleteDropdownProps> = ({
           <View style={styles.dropdownHeader}>
             <Text style={styles.dropdownHeaderText}>
               {value.trim()
-                ? `Alphabetical matches for "${value}" (${suggestions.length})`
+                ? `Alphabetical matches for &quot;${value}&quot; (${suggestions.length})`
                 : 'All Countries (Alphabetical)'}
             </Text>
             <TouchableOpacity onPress={() => setIsOpen(false)} style={styles.closeDropdownBtn}>
@@ -110,12 +109,12 @@ export const AutocompleteDropdown: React.FC<AutocompleteDropdownProps> = ({
           >
             {suggestions.length === 0 ? (
               <View style={styles.noMatch}>
-                <Text style={styles.noMatchText}>No countries starting with "{value}"</Text>
+                <Text style={styles.noMatchText}>No countries starting with &quot;{value}&quot;</Text>
                 <TouchableOpacity
                   style={styles.useCustomBtn}
                   onPress={() => setIsOpen(false)}
                 >
-                  <Text style={styles.useCustomText}>Use "{value}" as custom location</Text>
+                  <Text style={styles.useCustomText}>Use &quot;{value}&quot; as custom location</Text>
                 </TouchableOpacity>
               </View>
             ) : (
