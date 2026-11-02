@@ -1,5 +1,10 @@
-const CACHE_NAME = 'kasivibe-shell-v3';
-const APP_SHELL = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png'];
+const CACHE_NAME = 'kasivibe-shell-v5';
+const APP_SHELL = [
+  '/',
+  '/manifest.json',
+  '/icon-192.png?v=3',
+  '/icon-512.png?v=3',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
