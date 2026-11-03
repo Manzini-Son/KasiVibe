@@ -258,6 +258,25 @@ export async function signIn(email: string, password: string): Promise<AuthUser>
   return restoreUserProfile(data.user.id, data.user.email || email);
 }
 
+export async function signInAsTestUser(): Promise<AuthUser> {
+  const handle = `test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const { data, error } = await getClient().auth.signInAnonymously({
+    options: {
+      data: {
+        handle,
+        display_name: 'KasiVibe Test User',
+        country: 'South Africa',
+        kasi: 'Soweto',
+      },
+    },
+  });
+  throwIfError(error);
+  if (!data.user || !data.session) {
+    throw new Error('Supabase did not create a session for the temporary test account.');
+  }
+  return restoreUserProfile(data.user.id, data.user.email || '');
+}
+
 export async function signOut(): Promise<void> {
   const { error } = await getClient().auth.signOut();
   throwIfError(error);

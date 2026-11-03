@@ -47,6 +47,7 @@ import {
   restoreUserProfile,
   resendSignupConfirmation,
   signIn,
+  signInAsTestUser,
   signUp,
   signOut,
   setFollow,
@@ -81,6 +82,8 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
+  const [testAccountError, setTestAccountError] = useState('');
+  const [isCreatingTestAccount, setIsCreatingTestAccount] = useState(false);
   const [pendingInteractions, setPendingInteractions] = useState<Set<string>>(new Set());
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -473,7 +476,7 @@ export default function App() {
     return signUp(details);
   };
 
-  const handleAuthSuccess = (newUser: AuthUser) => {
+  const handleAuthSuccess = (newUser: AuthUser, openProfile = true) => {
     setCurrentUser(newUser);
     setViewedProfile(newUser);
     setAllProfiles((prev) => {
@@ -485,7 +488,7 @@ export default function App() {
       };
       return [newProfile, ...prev.filter((profile) => profile.id !== newUser.id)];
     });
-    setIsProfileModalOpen(true);
+    setIsProfileModalOpen(openProfile);
     void (async () => {
       try {
         const profiles = await loadProfiles(newUser.id);
@@ -502,6 +505,25 @@ export default function App() {
         );
       }
     })();
+  };
+
+  const handleCreateTestAccount = async () => {
+    setIsCreatingTestAccount(true);
+    setTestAccountError('');
+    try {
+      const testUser = await signInAsTestUser();
+      handleAuthSuccess(testUser, false);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Could not create the temporary test account.';
+      setTestAccountError(
+        message.toLowerCase().includes('anonymous sign-ins are disabled')
+          ? 'Enable Anonymous Sign-Ins in Auth settings for this non-production Supabase project, then retry.'
+          : message
+      );
+    } finally {
+      setIsCreatingTestAccount(false);
+    }
   };
 
   const handleOpenComments = async (post: Post) => {
@@ -671,6 +693,35 @@ export default function App() {
               )}
 
               {Platform.OS === 'web' && <PWAInstallButton />}
+
+              {__DEV__ && !currentUser && !isLoading && (
+                <View style={styles.testAccountBanner}>
+                  <View style={styles.testAccountCopy}>
+                    <Text style={styles.testAccountTitle}>Pre-launch testing</Text>
+                    <Text style={styles.testAccountDescription}>
+                      Enter with a temporary account to explore the app and test its features.
+                    </Text>
+                    {testAccountError ? (
+                      <Text style={styles.testAccountError}>{testAccountError}</Text>
+                    ) : null}
+                  </View>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={isCreatingTestAccount}
+                    onPress={() => void handleCreateTestAccount()}
+                    style={[
+                      styles.testAccountButton,
+                      isCreatingTestAccount && styles.testAccountButtonDisabled,
+                    ]}
+                  >
+                    {isCreatingTestAccount ? (
+                      <ActivityIndicator size="small" color={Colors.buttonTextDark} />
+                    ) : (
+                      <Text style={styles.testAccountButtonText}>Use test account</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
 
               {/* Active Filter Indicators */}
               {!!(selectedTagFilter || searchQuery) && (
@@ -905,6 +956,52 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   emptyActionText: {
+    color: Colors.buttonTextDark,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  testAccountBanner: {
+    backgroundColor: 'rgba(0, 229, 255, 0.08)',
+    borderColor: 'rgba(0, 229, 255, 0.35)',
+    borderRadius: 12,
+    borderWidth: 1,
+    marginHorizontal: 12,
+    marginTop: 12,
+    marginBottom: 8,
+    padding: 14,
+    gap: 12,
+  },
+  testAccountCopy: {
+    gap: 4,
+  },
+  testAccountTitle: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  testAccountDescription: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  testAccountError: {
+    color: '#FF6B6B',
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  testAccountButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.cyanPrimary,
+    borderRadius: 20,
+    justifyContent: 'center',
+    minHeight: 38,
+    paddingHorizontal: 16,
+  },
+  testAccountButtonDisabled: {
+    opacity: 0.6,
+  },
+  testAccountButtonText: {
     color: Colors.buttonTextDark,
     fontSize: 13,
     fontWeight: '800',

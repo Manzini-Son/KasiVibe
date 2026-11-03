@@ -25,11 +25,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
   onSearchChange,
 }) => {
   const trendingTags = [
-    { tag: '#KasiVibe', posts: '12.4K posts' },
-    { tag: '#Pantsula', posts: '8.2K posts' },
-    { tag: '#KotaCulture', posts: '6.5K posts' },
     { tag: '#MzansiDance', posts: '4.9K posts' },
-    { tag: '#StreetArt', posts: '3.1K posts' },
   ];
 
   return (

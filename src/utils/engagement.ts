@@ -34,6 +34,7 @@ export function getSuggestedProfilesByEngagement(
   // Merge and attach dynamic engagement score
   const scored = allProfiles
     .filter((profile) => {
+      if (profile.displayName.trim().toLowerCase() === 'andile danse') return false;
       if (!currentUserIdOrHandle) return true;
       const lower = currentUserIdOrHandle.toLowerCase();
       return profile.id.toLowerCase() !== lower && profile.handle.toLowerCase() !== lower;

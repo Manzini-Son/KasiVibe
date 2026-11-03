@@ -6,6 +6,8 @@ Cross-platform community and creator app built with Expo, React Native, and Type
 
 For local development, email confirmation is disabled in [`supabase/config.toml`](./supabase/config.toml) so signups work without SMTP. If testing against a hosted Supabase project, temporarily turn off **Confirm email** in its Authentication email-provider settings too; local config does not change hosted project settings. Turn confirmation back on before production deployment and configure a custom SMTP provider as described below.
 
+In Expo development builds, unauthenticated users also see a **Use test account** button. It creates a real Supabase anonymous user so account-backed features can be tested without an email address; it is not an administrator account. Anonymous sign-ins are enabled in the local Supabase config for this purpose. If using a hosted project, enable anonymous sign-ins in its Auth settings only on a non-production project. The button is hidden in production builds, but that does not disable the backend feature: disable anonymous sign-ins in Supabase before launch.
+
 KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, profiles, feed posts, and uploaded media.
 
 1. Create a Supabase project and copy `.env.example` to `.env.local`.
