@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { KasiLogo } from './KasiLogo';
+import { SearchBar } from './SearchBar';
 
 interface HeaderProps {
   unreadMessagesCount: number;
@@ -12,6 +13,8 @@ interface HeaderProps {
   onSelectTab: (tab: 'HOME' | 'TRENDING' | 'EXPLORE') => void;
   onOpenProfile?: () => void;
   currentUserAvatar?: string;
+  searchQuery: string;
+  onSearchChange: (query: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -22,6 +25,8 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectTab,
   onOpenProfile,
   currentUserAvatar,
+  searchQuery,
+  onSearchChange,
 }) => {
   return (
     <View style={styles.container}>
@@ -102,6 +107,8 @@ export const Header: React.FC<HeaderProps> = ({
           );
         })}
       </View>
+
+      <SearchBar searchQuery={searchQuery} onSearchChange={onSearchChange} />
     </View>
   );
 };

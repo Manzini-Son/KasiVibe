@@ -8,6 +8,7 @@ import {
   Alert,
   Share,
   Linking,
+  TextLayoutEvent,
 } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Post } from '../types';
@@ -20,6 +21,7 @@ interface PostCardProps {
   onToggleSharp: (postId: string) => void;
   onToggleBoza: (postId: string) => void;
   onOpenComments: (post: Post) => void;
+  onView: (postId: string) => void;
   onSelectHashtag?: (tag: string) => void;
   onToggleFollow?: (authorHandle: string) => void;
   onOpenAuthorProfile?: (authorHandle: string) => void;
@@ -31,11 +33,20 @@ export const PostCard: React.FC<PostCardProps> = ({
   onToggleSharp,
   onToggleBoza,
   onOpenComments,
+  onView,
   onSelectHashtag,
   onToggleFollow,
   onOpenAuthorProfile,
   pendingInteractions,
 }) => {
+  const [isCaptionExpanded, setIsCaptionExpanded] = React.useState(false);
+  const [captionHasMore, setCaptionHasMore] = React.useState(false);
+
+  const handleCaptionLayout = (event: TextLayoutEvent) => {
+    const hasMore = event.nativeEvent.lines.length > 3;
+    setCaptionHasMore((current) => (current === hasMore ? current : hasMore));
+  };
+
   const handleShare = async () => {
     try {
       const shareText = `${post.content || 'Check out this post'} by @${post.authorHandle} on KasiVibe! ${post.linkUrl || ''}`;
@@ -81,12 +92,15 @@ export const PostCard: React.FC<PostCardProps> = ({
   const hasContent = !!post.content;
 
   return (
-    <View style={styles.cardContainer}>
+    <View style={styles.cardContainer} onTouchStart={() => onView(post.id)}>
       {/* Post Author Header */}
       <View style={styles.headerRow}>
         <TouchableOpacity
           style={styles.authorInfo}
-          onPress={() => onOpenAuthorProfile && onOpenAuthorProfile(post.authorHandle)}
+          onPress={() => {
+            onView(post.id);
+            onOpenAuthorProfile?.(post.authorHandle);
+          }}
           activeOpacity={0.8}
         >
           {/* Cyan Ring Avatar */}
@@ -147,7 +161,11 @@ export const PostCard: React.FC<PostCardProps> = ({
       {/* Caption Content (Text) */}
       {hasContent && (
         <View style={styles.captionContainer}>
-          <Text style={styles.captionText}>
+          <Text
+            style={styles.captionText}
+            numberOfLines={isCaptionExpanded ? undefined : 3}
+            onPress={() => onView(post.id)}
+          >
             {post.content}{' '}
             {post.hashtags.map((tag, idx) => (
               <Text
@@ -159,6 +177,31 @@ export const PostCard: React.FC<PostCardProps> = ({
               </Text>
             ))}
           </Text>
+          <View pointerEvents="none" style={styles.captionMeasurement}>
+            <Text style={styles.captionText} onTextLayout={handleCaptionLayout}>
+              {post.content}{' '}
+              {post.hashtags.map((tag, idx) => (
+                <Text key={idx} style={styles.hashtagText}>
+                  {tag}{' '}
+                </Text>
+              ))}
+            </Text>
+          </View>
+          {captionHasMore && (
+            <TouchableOpacity
+              onPress={() => {
+                onView(post.id);
+                setIsCaptionExpanded((expanded) => !expanded);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={isCaptionExpanded ? 'Show less' : 'Read more'}
+              style={styles.readMoreButton}
+            >
+              <Text style={styles.readMoreText}>
+                {isCaptionExpanded ? 'Show less' : 'Read more'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -179,7 +222,10 @@ export const PostCard: React.FC<PostCardProps> = ({
       {hasLink && (
         <TouchableOpacity
           style={styles.linkCard}
-          onPress={handleOpenLink}
+          onPress={() => {
+            onView(post.id);
+            handleOpenLink();
+          }}
           activeOpacity={0.8}
         >
           <View style={styles.linkCardLeft}>
@@ -220,14 +266,9 @@ export const PostCard: React.FC<PostCardProps> = ({
       <View style={styles.statsRow}>
         <View style={styles.statsLeft}>
           {/* Views */}
-          <View style={styles.statItem}>
-            <Ionicons name="eye-outline" size={15} color={Colors.textSecondary} />
-            <Text style={styles.statValue}>{post.viewsCount}</Text>
-          </View>
-
           {/* Shares */}
           <TouchableOpacity
-            style={[styles.statItem, { marginLeft: 16 }]}
+            style={styles.statItem}
             onPress={handleShare}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
@@ -239,61 +280,68 @@ export const PostCard: React.FC<PostCardProps> = ({
         <Text style={styles.timeAgoText}>{post.timeAgo}</Text>
       </View>
 
-      {/* Action Row: Sharp, Comment, Boza */}
+      {/* Action Row: Views, Sharp, Boza, Comments */}
       <View style={styles.actionRow}>
+        <View style={[styles.actionButton, styles.statActionButton]}>
+          <Ionicons name="eye-outline" size={16} color={Colors.buttonTextDark} />
+          <Text style={styles.actionButtonText}>{post.viewsCount}</Text>
+        </View>
+
         {/* Sharp Reaction Button */}
         <TouchableOpacity
           style={[
             styles.actionButton,
-            styles.sharpButton,
             post.isSharped && styles.activeButton,
           ]}
+          accessibilityRole="button"
+          accessibilityLabel={`Sharp, ${post.sharpCount}`}
           activeOpacity={0.75}
           disabled={pendingInteractions?.has(`${post.id}:sharp`)}
-          onPress={() => onToggleSharp(post.id)}
+          onPress={() => {
+            onView(post.id);
+            onToggleSharp(post.id);
+          }}
         >
           <Ionicons
             name="flash"
             size={16}
             color={post.isSharped ? '#FFFFFF' : Colors.buttonTextDark}
           />
-          <Text style={styles.actionButtonText}>
-            {post.isSharped ? 'Sharped' : 'Sharp'} {post.sharpCount > 0 ? `(${post.sharpCount})` : ''}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Comment Modal Launcher */}
-        <TouchableOpacity
-          style={[styles.actionButton, styles.commentButton]}
-          activeOpacity={0.75}
-          onPress={() => onOpenComments(post)}
-        >
-          <Ionicons
-            name="chatbubble-ellipses"
-            size={18}
-            color={Colors.buttonTextDark}
-          />
+          <Text style={styles.actionButtonText}>{post.sharpCount}</Text>
         </TouchableOpacity>
 
         {/* Boza Reaction Button */}
         <TouchableOpacity
           style={[
             styles.actionButton,
-            styles.bozaButton,
             post.isBozaed && styles.activeButton,
           ]}
+          accessibilityRole="button"
+          accessibilityLabel={`Boza, ${post.bozaCount}`}
           activeOpacity={0.75}
           disabled={pendingInteractions?.has(`${post.id}:boza`)}
-          onPress={() => onToggleBoza(post.id)}
+          onPress={() => {
+            onView(post.id);
+            onToggleBoza(post.id);
+          }}
         >
           <MaterialCommunityIcons
             name="fire"
             size={19}
             color={post.isBozaed ? '#FFFFFF' : Colors.buttonTextDark}
           />
-          <Text style={styles.actionButtonText}>
-            {post.isBozaed ? 'Boza!' : 'Boza'} {post.bozaCount > 0 ? `(${post.bozaCount})` : ''}
-          </Text>
+          <Text style={styles.actionButtonText}>{post.bozaCount}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.actionButton}
+          accessibilityRole="button"
+          accessibilityLabel={`Comments, ${post.commentsCount}`}
+          activeOpacity={0.75}
+          onPress={() => onOpenComments(post)}
+        >
+          <Ionicons name="chatbubble-ellipses" size={16} color={Colors.buttonTextDark} />
+          <Text style={styles.actionButtonText}>{post.commentsCount}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -389,11 +437,28 @@ const styles = StyleSheet.create({
   },
   captionContainer: {
     marginBottom: 12,
+    position: 'relative',
+  },
+  captionMeasurement: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    opacity: 0,
   },
   captionText: {
     color: Colors.textPrimary,
     fontSize: 14,
     lineHeight: 20,
+  },
+  readMoreButton: {
+    alignSelf: 'flex-start',
+    paddingTop: 4,
+  },
+  readMoreText: {
+    color: Colors.cyanPrimary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   hashtagOnlyContainer: {
     marginBottom: 10,
@@ -483,33 +548,27 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 7,
   },
   actionButton: {
     height: 38,
-    borderRadius: 19,
+    flex: 1,
+    borderRadius: 12,
     backgroundColor: Colors.cyanPrimary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 6,
     shadowColor: Colors.cyanPrimary,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 3,
     elevation: 2,
+    gap: 4,
   },
-  sharpButton: {
-    flex: 1,
-    gap: 6,
-  },
-  commentButton: {
-    width: 52,
-    paddingHorizontal: 0,
-  },
-  bozaButton: {
-    flex: 1,
+  statActionButton: {
+    shadowOpacity: 0,
+    elevation: 0,
     gap: 4,
   },
   activeButton: {
@@ -519,7 +578,7 @@ const styles = StyleSheet.create({
   },
   actionButtonText: {
     color: Colors.buttonTextDark,
-    fontSize: 13.5,
+    fontSize: 12,
     fontWeight: '800',
   },
 });

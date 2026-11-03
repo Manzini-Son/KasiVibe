@@ -1,5 +1,6 @@
 export interface Comment {
   id: string;
+  authorId: string;
   authorName: string;
   authorAvatar: string;
   text: string;
@@ -10,6 +11,7 @@ export interface Comment {
 
 export interface Post {
   id: string;
+  authorId: string;
   authorName: string;
   authorHandle: string;
   authorAvatar: string;
@@ -23,8 +25,10 @@ export interface Post {
   linkUrl?: string;
   linkTitle?: string;
   viewsCount: string;
+  hasViewed: boolean;
   sharesCount: string;
   timeAgo: string;
+  createdAt: string;
   sharpCount: number;
   bozaCount: number;
   commentsCount: number;

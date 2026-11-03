@@ -24,6 +24,7 @@ import {
 } from './src/types';
 import { Header } from './src/components/Header';
 import { PostCard } from './src/components/PostCard';
+import { SearchBar } from './src/components/SearchBar';
 import { CreatePostModal, NewPostData } from './src/components/CreatePostModal';
 import { CommentsModal } from './src/components/CommentsModal';
 import { MessagesModal } from './src/components/MessagesModal';
@@ -33,9 +34,11 @@ import { DesktopSidebar } from './src/components/DesktopSidebar';
 import { DesktopWidgets } from './src/components/DesktopWidgets';
 import { PWAInstallButton } from './src/components/PWAInstallButton';
 import { getSuggestedProfilesByEngagement } from './src/utils/engagement';
+import { formatTimeAgo } from './src/utils/timeAgo';
 import {
   createPost,
   createPostComment,
+  deletePostComment,
   isSupabaseConfigured,
   loadPosts,
   loadPostComments,
@@ -44,6 +47,7 @@ import {
   loadMessageInbox,
   RegistrationDetails,
   RegistrationResult,
+  recordPostView,
   restoreUserProfile,
   resendSignupConfirmation,
   signIn,
@@ -99,6 +103,7 @@ export default function App() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const activeCommentPostId = useRef<string | null>(null);
   const messageViewRequestId = useRef(0);
+  const pendingPostViews = useRef(new Set<string>());
 
   useEffect(() => {
     let isMounted = true;
@@ -159,6 +164,7 @@ export default function App() {
       if (event === 'SIGNED_OUT' && isMounted) {
         messageViewRequestId.current += 1;
         setCurrentUser(null);
+        setPosts((previous) => previous.map((post) => ({ ...post, hasViewed: false })));
         setMessages([]);
         setUnreadCount(0);
         setThreadMessages([]);
@@ -174,6 +180,96 @@ export default function App() {
       subscription?.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setPosts((previous) =>
+        previous.map((post) => {
+          const timeAgo = formatTimeAgo(post.createdAt);
+          return post.timeAgo === timeAgo ? post : { ...post, timeAgo };
+        })
+      );
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+
+    const channel = client
+      .channel('kasivibe-live-feed')
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'posts' },
+        (payload) => {
+          const updatedPost = payload.new as {
+            id: string;
+            views_count: number;
+            sharp_count: number;
+            boza_count: number;
+            comments_count: number;
+          };
+          setPosts((previous) =>
+            previous.map((post) =>
+              post.id === updatedPost.id
+                ? {
+                    ...post,
+                    viewsCount: String(updatedPost.views_count),
+                    sharpCount: updatedPost.sharp_count,
+                    bozaCount: updatedPost.boza_count,
+                    commentsCount: updatedPost.comments_count,
+                  }
+                : post
+            )
+          );
+          setActiveCommentPost((active) =>
+            active?.id === updatedPost.id
+              ? {
+                  ...active,
+                  viewsCount: String(updatedPost.views_count),
+                  sharpCount: updatedPost.sharp_count,
+                  bozaCount: updatedPost.boza_count,
+                  commentsCount: updatedPost.comments_count,
+                }
+              : active
+          );
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'post_comments' },
+        (payload) => {
+          const newPostId = (payload.new as { post_id?: string }).post_id;
+          const oldPostId = (payload.old as { post_id?: string }).post_id;
+          const postId = newPostId || oldPostId;
+          if (!postId || activeCommentPostId.current !== postId) return;
+
+          void loadPostComments(postId, currentUser?.id)
+            .then((comments) => {
+              if (activeCommentPostId.current !== postId) return;
+              setActiveCommentPost((active) =>
+                active?.id === postId ? { ...active, comments } : active
+              );
+              setPosts((previous) =>
+                previous.map((post) => (post.id === postId ? { ...post, comments } : post))
+              );
+            })
+            .catch((error: unknown) => {
+              if (activeCommentPostId.current === postId) {
+                setCommentsError(
+                  error instanceof Error ? error.message : 'Could not refresh comments.'
+                );
+              }
+            });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [currentUser?.id]);
 
   // Dynamic Suggested Profiles: Ranked strictly by engagement (reactions, followers, posts)
   const dynamicallySuggestedCreators = useMemo(() => {
@@ -310,17 +406,24 @@ export default function App() {
       setPosts((previousPosts) =>
         previousPosts.map((item) => {
           if (item.id !== postId) return item;
+          const reactionCount = reaction === 'sharp' ? item.sharpCount : item.bozaCount;
+          const countBeforeRequest =
+            reaction === 'sharp' ? post.sharpCount : post.bozaCount;
+          const nextCount =
+            reactionCount === countBeforeRequest
+              ? Math.max(0, reactionCount + (isActive ? -1 : 1))
+              : reactionCount;
           if (reaction === 'sharp') {
             return {
               ...item,
               isSharped: !isActive,
-              sharpCount: Math.max(0, item.sharpCount + (isActive ? -1 : 1)),
+              sharpCount: nextCount,
             };
           }
           return {
             ...item,
             isBozaed: !isActive,
-            bozaCount: Math.max(0, item.bozaCount + (isActive ? -1 : 1)),
+            bozaCount: nextCount,
           };
         })
       );
@@ -340,6 +443,53 @@ export default function App() {
 
   const handleToggleSharp = (postId: string) => handleToggleReaction(postId, 'sharp');
   const handleToggleBoza = (postId: string) => handleToggleReaction(postId, 'boza');
+
+  const handleViewPost = (postId: string) => {
+    if (!currentUser) return;
+    const post = posts.find((item) => item.id === postId);
+    if (!post || post.hasViewed || pendingPostViews.current.has(postId)) return;
+
+    pendingPostViews.current.add(postId);
+    setPosts((previous) =>
+      previous.map((item) =>
+        item.id === postId
+          ? {
+              ...item,
+              hasViewed: true,
+              viewsCount: String((Number.parseInt(item.viewsCount, 10) || 0) + 1),
+            }
+          : item
+      )
+    );
+    void recordPostView(postId)
+      .then(({ viewsCount }) => {
+        setPosts((previous) =>
+          previous.map((item) =>
+            item.id === postId
+              ? { ...item, hasViewed: true, viewsCount: String(viewsCount) }
+              : item
+          )
+        );
+      })
+      .catch((error: unknown) => {
+        setPosts((previous) =>
+          previous.map((item) =>
+            item.id === postId
+              ? {
+                  ...item,
+                  hasViewed: false,
+                  viewsCount: String(Math.max(0, (Number.parseInt(item.viewsCount, 10) || 0) - 1)),
+                }
+              : item
+          )
+        );
+        Alert.alert(
+          'Could not record post view',
+          error instanceof Error ? error.message : 'Please try again.'
+        );
+      })
+      .finally(() => pendingPostViews.current.delete(postId));
+  };
 
   const handleToggleFollow = async (identifier: string) => {
     if (!currentUser) {
@@ -458,6 +608,7 @@ export default function App() {
     try {
       await signOut();
       setCurrentUser(null);
+      setPosts((previous) => previous.map((post) => ({ ...post, hasViewed: false })));
       setIsProfileModalOpen(false);
     } catch (error) {
       Alert.alert(
@@ -527,6 +678,7 @@ export default function App() {
   };
 
   const handleOpenComments = async (post: Post) => {
+    handleViewPost(post.id);
     activeCommentPostId.current = post.id;
     setActiveCommentPost({ ...post, comments: [] });
     setAreCommentsLoading(true);
@@ -553,6 +705,7 @@ export default function App() {
       throw new Error('Sign in to add a comment.');
     }
 
+    const countBeforeRequest = posts.find((post) => post.id === postId)?.commentsCount || 0;
     const newComment = await createPostComment(currentUser, postId, text);
 
     setPosts((prev) =>
@@ -562,7 +715,10 @@ export default function App() {
           const updatedPost = {
             ...post,
             comments: updatedComments,
-            commentsCount: post.commentsCount + 1,
+            commentsCount:
+              post.commentsCount === countBeforeRequest
+                ? countBeforeRequest + 1
+                : post.commentsCount,
           };
           return updatedPost;
         }
@@ -574,9 +730,39 @@ export default function App() {
       return {
         ...active,
         comments: [newComment, ...active.comments.filter((comment) => comment.id !== newComment.id)],
-        commentsCount: active.commentsCount + 1,
+        commentsCount:
+          active.commentsCount === countBeforeRequest
+            ? countBeforeRequest + 1
+            : active.commentsCount,
       };
     });
+  };
+
+  const handleDeleteComment = async (postId: string, commentId: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      throw new Error('Sign in to remove a comment.');
+    }
+
+    const countBeforeRequest = posts.find((post) => post.id === postId)?.commentsCount || 0;
+    await deletePostComment(commentId);
+    const removeComment = (post: Post): Post => {
+      const hadComment = post.comments.some((comment) => comment.id === commentId);
+      return {
+        ...post,
+        comments: post.comments.filter((comment) => comment.id !== commentId),
+        commentsCount:
+          hadComment && post.commentsCount === countBeforeRequest
+            ? Math.max(0, countBeforeRequest - 1)
+            : post.commentsCount,
+      };
+    };
+    setPosts((previous) =>
+      previous.map((post) => (post.id === postId ? removeComment(post) : post))
+    );
+    setActiveCommentPost((active) =>
+      active?.id === postId ? removeComment(active) : active
+    );
   };
 
   const handleToggleCommentLike = async (commentId: string, isLiked: boolean) => {
@@ -631,15 +817,23 @@ export default function App() {
     }
 
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+      const q = searchQuery.trim().toLocaleLowerCase();
+      const terms = [q, q.replace(/^[@#]/, '')].filter(Boolean);
       result = result.filter(
-        (p) =>
-          p.content?.toLowerCase().includes(q) ||
-          p.authorName.toLowerCase().includes(q) ||
-          p.authorHandle.toLowerCase().includes(q) ||
-          p.hashtags.some((t) => t.toLowerCase().includes(q)) ||
-          p.linkUrl?.toLowerCase().includes(q) ||
-          p.linkTitle?.toLowerCase().includes(q)
+        (p) => {
+          const searchableText = [
+            p.content,
+            p.authorName,
+            p.authorHandle,
+            ...p.hashtags.map((tag) => tag.replace(/^#/, '')),
+            p.linkUrl,
+            p.linkTitle,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLocaleLowerCase();
+          return terms.some((term) => searchableText.includes(term));
+        }
       );
     }
 
@@ -689,7 +883,13 @@ export default function App() {
                   onSelectTab={setActiveTab}
                   onOpenProfile={() => handleOpenProfile()}
                   currentUserAvatar={currentUser?.avatarUrl}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
                 />
+              )}
+
+              {isTablet && (
+                <SearchBar searchQuery={searchQuery} onSearchChange={setSearchQuery} />
               )}
 
               {Platform.OS === 'web' && <PWAInstallButton />}
@@ -754,6 +954,7 @@ export default function App() {
                     onToggleSharp={handleToggleSharp}
                     onToggleBoza={handleToggleBoza}
                     onOpenComments={handleOpenComments}
+                    onView={handleViewPost}
                     onSelectHashtag={(tag) => setSelectedTagFilter(tag)}
                     onToggleFollow={handleToggleFollow}
                     onOpenAuthorProfile={handleOpenAuthorProfile}
@@ -821,8 +1022,6 @@ export default function App() {
                 suggestedUsers={dynamicallySuggestedCreators}
                 onToggleFollow={handleToggleFollow}
                 onOpenUserProfile={handleOpenProfile}
-                selectedTagFilter={selectedTagFilter}
-                onSelectTag={setSelectedTagFilter}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
               />
@@ -850,6 +1049,8 @@ export default function App() {
               setCommentsError('');
             }}
             onAddComment={handleAddComment}
+            currentUserId={currentUser?.id || ''}
+            onDeleteComment={handleDeleteComment}
             onRetry={() => activeCommentPost && void handleOpenComments(activeCommentPost)}
             onToggleLike={handleToggleCommentLike}
           />

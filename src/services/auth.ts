@@ -9,6 +9,7 @@ import {
   Post,
   UserProfile,
 } from '../types';
+import { formatTimeAgo } from '../utils/timeAgo';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 const supabasePublishableKey =
@@ -101,6 +102,10 @@ interface CommentRow {
 interface ReactionRow {
   post_id: string;
   reaction_type: 'sharp' | 'boza';
+}
+
+interface PostViewRow {
+  post_id: string;
 }
 
 interface DirectMessageRow {
@@ -308,21 +313,15 @@ export async function loadProfiles(currentUserId?: string): Promise<UserProfile[
   }));
 }
 
-function timeAgo(createdAt: string): string {
-  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000));
-  if (elapsedSeconds < 60) return 'Just now';
-  if (elapsedSeconds < 3600) return `${Math.floor(elapsedSeconds / 60)}m ago`;
-  if (elapsedSeconds < 86400) return `${Math.floor(elapsedSeconds / 3600)}h ago`;
-  return `${Math.floor(elapsedSeconds / 86400)}d ago`;
-}
-
 function toPost(
   row: PostRow,
   author: UserProfile,
-  reactions: ReadonlySet<'sharp' | 'boza'> = new Set()
+  reactions: ReadonlySet<'sharp' | 'boza'> = new Set(),
+  viewedPostIds: ReadonlySet<string> = new Set()
 ): Post {
   return {
     id: row.id,
+    authorId: row.author_id,
     authorName: author.displayName,
     authorHandle: author.handle,
     authorAvatar: author.avatarUrl,
@@ -335,8 +334,10 @@ function toPost(
     linkUrl: row.link_url || undefined,
     linkTitle: row.link_title || undefined,
     viewsCount: String(row.views_count),
+    hasViewed: viewedPostIds.has(row.id),
     sharesCount: String(row.shares_count),
-    timeAgo: timeAgo(row.created_at),
+    timeAgo: formatTimeAgo(row.created_at),
+    createdAt: row.created_at,
     sharpCount: row.sharp_count,
     bozaCount: row.boza_count,
     commentsCount: row.comments_count,
@@ -360,17 +361,29 @@ export async function loadPosts(
 
   const rows = (data || []) as PostRow[];
   const reactionsByPost = new Map<string, Set<'sharp' | 'boza'>>();
+  const viewedPostIds = new Set<string>();
   if (currentUserId && rows.length > 0) {
-    const { data: reactionData, error: reactionError } = await getClient()
-      .from('post_reactions')
-      .select('post_id, reaction_type')
-      .eq('user_id', currentUserId)
-      .in('post_id', rows.map((row) => row.id));
-    throwIfError(reactionError);
-    for (const reaction of (reactionData || []) as ReactionRow[]) {
+    const [reactionResult, viewsResult] = await Promise.all([
+      getClient()
+        .from('post_reactions')
+        .select('post_id, reaction_type')
+        .eq('user_id', currentUserId)
+        .in('post_id', rows.map((row) => row.id)),
+      getClient()
+        .from('post_views')
+        .select('post_id')
+        .eq('viewer_id', currentUserId)
+        .in('post_id', rows.map((row) => row.id)),
+    ]);
+    throwIfError(reactionResult.error);
+    throwIfError(viewsResult.error);
+    for (const reaction of (reactionResult.data || []) as ReactionRow[]) {
       const reactions = reactionsByPost.get(reaction.post_id) || new Set();
       reactions.add(reaction.reaction_type);
       reactionsByPost.set(reaction.post_id, reactions);
+    }
+    for (const view of (viewsResult.data || []) as PostViewRow[]) {
+      viewedPostIds.add(view.post_id);
     }
   }
 
@@ -378,8 +391,20 @@ export async function loadPosts(
   return rows
     .flatMap((row) => {
       const author = profileById.get(row.author_id);
-      return author ? [toPost(row, author, reactionsByPost.get(row.id))] : [];
+      return author
+        ? [toPost(row, author, reactionsByPost.get(row.id), viewedPostIds)]
+        : [];
     });
+}
+
+export async function recordPostView(postId: string): Promise<{ recorded: boolean; viewsCount: number }> {
+  const { data, error } = await getClient().rpc('record_post_view', {
+    target_post_id: postId,
+  });
+  throwIfError(error);
+  const result = (data || [])[0] as { recorded: boolean; views_count: number } | undefined;
+  if (!result) throw new Error('Could not confirm the post view.');
+  return { recorded: result.recorded, viewsCount: result.views_count };
 }
 
 export async function loadPostComments(
@@ -425,10 +450,11 @@ export async function loadPostComments(
     const author = authors.get(row.author_id);
     return {
       id: row.id,
+      authorId: row.author_id,
       authorName: author?.handle || 'Unknown user',
       authorAvatar: author?.avatar_url || '',
       text: row.content,
-      timestamp: timeAgo(row.created_at),
+      timestamp: formatTimeAgo(row.created_at),
       likes: row.likes_count,
       isLiked: likedCommentIds.has(row.id),
     };
@@ -455,13 +481,22 @@ export async function createPostComment(
   const row = data as { id: string; likes_count: number; created_at: string };
   return {
     id: row.id,
+    authorId: user.id,
     authorName: user.handle,
     authorAvatar: user.avatarUrl,
     text: trimmedContent,
-    timestamp: timeAgo(row.created_at),
+    timestamp: formatTimeAgo(row.created_at),
     likes: row.likes_count,
     isLiked: false,
   };
+}
+
+export async function deletePostComment(commentId: string): Promise<void> {
+  const { error } = await getClient()
+    .from('post_comments')
+    .delete()
+    .eq('id', commentId);
+  throwIfError(error);
 }
 
 export async function setCommentLike(
@@ -598,7 +633,7 @@ export async function loadMessageInbox(
         senderName: peer.displayName,
         senderAvatar: peer.avatarUrl,
         message: row.content,
-        time: timeAgo(row.created_at),
+        time: formatTimeAgo(row.created_at),
         unread: false,
         unreadCount: 0,
       };

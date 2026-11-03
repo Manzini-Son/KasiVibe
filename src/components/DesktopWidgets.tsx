@@ -1,51 +1,34 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, TextInput } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { UserProfile } from '../types';
 import { MlandeleButton } from './MlandeleButton';
+import { SearchBar } from './SearchBar';
 
 interface DesktopWidgetsProps {
   suggestedUsers: UserProfile[];
   onToggleFollow: (userId: string) => void;
   onOpenUserProfile: (user: UserProfile) => void;
-  selectedTagFilter: string | null;
-  onSelectTag: (tag: string | null) => void;
   searchQuery?: string;
-  onSearchChange?: (query: string) => void;
+  onSearchChange: (query: string) => void;
 }
 
 export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
   suggestedUsers,
   onToggleFollow,
   onOpenUserProfile,
-  selectedTagFilter,
-  onSelectTag,
   searchQuery = '',
   onSearchChange,
 }) => {
-  const trendingTags = [
-    { tag: '#MzansiDance', posts: '4.9K posts' },
-  ];
-
   return (
     <View style={styles.container}>
       {/* Search Input */}
-      <View style={styles.searchBar}>
-        <Feather name="search" size={16} color={Colors.textSecondary} />
-        <TextInput
-          placeholder="Search creators, topics, or hashtags..."
-          placeholderTextColor={Colors.textMuted}
-          style={styles.searchInput}
-          value={searchQuery}
-          onChangeText={onSearchChange}
-        />
-        {searchQuery.length > 0 && onSearchChange && (
-          <TouchableOpacity onPress={() => onSearchChange('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Feather name="x" size={14} color={Colors.textSecondary} />
-          </TouchableOpacity>
-        )}
-      </View>
+      <SearchBar
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        containerStyle={styles.searchBar}
+      />
 
       {/* Suggested Profiles to Follow (Ranked by Engagement) */}
       <View style={styles.card}>
@@ -89,40 +72,6 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
         </View>
       </View>
 
-      {/* Trending Topics / Kasi Tags */}
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.cardTitle}>Trending</Text>
-          <Text style={styles.cardSubtitle}>Popular right now</Text>
-        </View>
-
-        <View style={styles.tagList}>
-          {trendingTags.map((item) => {
-            const isSelected = selectedTagFilter === item.tag;
-            return (
-              <TouchableOpacity
-                key={item.tag}
-                style={[styles.tagRow, isSelected && styles.tagRowActive]}
-                onPress={() => onSelectTag(isSelected ? null : item.tag)}
-                activeOpacity={0.7}
-              >
-                <View>
-                  <Text style={[styles.tagName, isSelected && styles.tagNameActive]}>
-                    {item.tag}
-                  </Text>
-                  <Text style={styles.tagCount}>{item.posts}</Text>
-                </View>
-                <Ionicons
-                  name={isSelected ? 'close-circle' : 'trending-up'}
-                  size={16}
-                  color={isSelected ? Colors.cyanPrimary : Colors.textMuted}
-                />
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
       {/* Security & Platform Reassurance Box */}
       <View style={styles.securityBox}>
         <Ionicons name="lock-closed" size={14} color={Colors.cyanPrimary} />
@@ -144,21 +93,9 @@ const styles = StyleSheet.create({
     borderLeftColor: 'rgba(255, 255, 255, 0.08)',
   },
   searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#161922',
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: '#262D3D',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    marginHorizontal: 0,
+    marginTop: 0,
     marginBottom: 20,
-  },
-  searchInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 13,
-    marginLeft: 10,
   },
   card: {
     backgroundColor: '#12151D',
@@ -221,31 +158,6 @@ const styles = StyleSheet.create({
   },
   creatorKasi: {
     color: Colors.textSecondary,
-    fontSize: 11,
-    marginTop: 1,
-  },
-  tagList: {
-    gap: 10,
-  },
-  tagRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  tagRowActive: {
-    opacity: 0.8,
-  },
-  tagName: {
-    color: Colors.cyanPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  tagNameActive: {
-    color: '#FFFFFF',
-  },
-  tagCount: {
-    color: Colors.textMuted,
     fontSize: 11,
     marginTop: 1,
   },

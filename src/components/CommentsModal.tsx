@@ -21,27 +21,32 @@ interface CommentsModalProps {
   visible: boolean;
   post: Post | null;
   currentUserAvatar?: string;
+  currentUserId: string;
   loading?: boolean;
   error?: string;
   onClose: () => void;
   onRetry: () => void;
   onToggleLike: (commentId: string, isLiked: boolean) => Promise<void>;
   onAddComment: (postId: string, text: string) => Promise<void>;
+  onDeleteComment: (postId: string, commentId: string) => Promise<void>;
 }
 
 export const CommentsModal: React.FC<CommentsModalProps> = ({
   visible,
   post,
   currentUserAvatar,
+  currentUserId,
   loading = false,
   error = '',
   onClose,
   onRetry,
   onToggleLike,
   onAddComment,
+  onDeleteComment,
 }) => {
   const [commentText, setCommentText] = useState('');
   const [pendingLikes, setPendingLikes] = useState<Set<string>>(new Set());
+  const [pendingDeletes, setPendingDeletes] = useState<Set<string>>(new Set());
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!post) return null;
@@ -81,9 +86,38 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
     }
   };
 
+  const confirmDeleteComment = (comment: Comment) => {
+    Alert.alert('Remove comment?', 'This comment will be removed from the post.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          setPendingDeletes((pending) => new Set(pending).add(comment.id));
+          void onDeleteComment(post.id, comment.id)
+            .catch((error: unknown) => {
+              Alert.alert(
+                'Could not remove comment',
+                error instanceof Error ? error.message : 'Please try again.'
+              );
+            })
+            .finally(() => {
+              setPendingDeletes((pending) => {
+                const next = new Set(pending);
+                next.delete(comment.id);
+                return next;
+              });
+            });
+        },
+      },
+    ]);
+  };
+
   const renderCommentItem = ({ item }: { item: Comment }) => {
     const isLiked = !!item.isLiked;
     const likesDisplay = item.likes;
+    const canDelete =
+      currentUserId === item.authorId || currentUserId === post.authorId;
 
     return (
       <View style={styles.commentItem}>
@@ -102,22 +136,35 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
           <Text style={styles.commentTextContent}>{item.text}</Text>
         </View>
 
-        <TouchableOpacity
-          style={styles.commentLikeBtn}
-          onPress={() => void toggleLikeComment(item)}
-          disabled={pendingLikes.has(item.id)}
-        >
-          <Ionicons
-            name={isLiked ? 'heart' : 'heart-outline'}
-            size={16}
-            color={isLiked ? Colors.accentRed : Colors.textSecondary}
-          />
-          {likesDisplay > 0 && (
-            <Text style={[styles.likeCountText, isLiked && styles.likedCountActive]}>
-              {likesDisplay}
-            </Text>
+        <View style={styles.commentActions}>
+          <TouchableOpacity
+            style={styles.commentLikeBtn}
+            onPress={() => void toggleLikeComment(item)}
+            disabled={pendingLikes.has(item.id)}
+          >
+            <Ionicons
+              name={isLiked ? 'heart' : 'heart-outline'}
+              size={16}
+              color={isLiked ? Colors.accentRed : Colors.textSecondary}
+            />
+            {likesDisplay > 0 && (
+              <Text style={[styles.likeCountText, isLiked && styles.likedCountActive]}>
+                {likesDisplay}
+              </Text>
+            )}
+          </TouchableOpacity>
+          {canDelete && (
+            <TouchableOpacity
+              style={styles.deleteCommentButton}
+              onPress={() => confirmDeleteComment(item)}
+              disabled={pendingDeletes.has(item.id)}
+              accessibilityRole="button"
+              accessibilityLabel="Remove comment"
+            >
+              <Feather name="trash-2" size={15} color={Colors.textSecondary} />
+            </TouchableOpacity>
           )}
-        </TouchableOpacity>
+        </View>
       </View>
     );
   };
@@ -309,6 +356,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 4,
     paddingHorizontal: 4,
+  },
+  commentActions: {
+    alignItems: 'center',
+    marginLeft: 8,
+    gap: 12,
+  },
+  deleteCommentButton: {
+    padding: 4,
   },
   likeCountText: {
     color: Colors.textSecondary,
