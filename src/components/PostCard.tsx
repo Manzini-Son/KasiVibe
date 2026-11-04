@@ -6,9 +6,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
-  Share,
   Linking,
   TextLayoutEvent,
+  Animated,
 } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Post } from '../types';
@@ -18,7 +18,6 @@ import { VideoAttachment } from './VideoAttachment';
 
 interface PostCardProps {
   post: Post;
-  onToggleSharp: (postId: string) => void;
   onToggleBoza: (postId: string) => void;
   onOpenComments: (post: Post) => void;
   onView: (postId: string) => void;
@@ -30,7 +29,6 @@ interface PostCardProps {
 
 export const PostCard: React.FC<PostCardProps> = ({
   post,
-  onToggleSharp,
   onToggleBoza,
   onOpenComments,
   onView,
@@ -41,21 +39,11 @@ export const PostCard: React.FC<PostCardProps> = ({
 }) => {
   const [isCaptionExpanded, setIsCaptionExpanded] = React.useState(false);
   const [captionHasMore, setCaptionHasMore] = React.useState(false);
+  const [bozaScale] = React.useState(() => new Animated.Value(1));
 
   const handleCaptionLayout = (event: TextLayoutEvent) => {
     const hasMore = event.nativeEvent.lines.length > 3;
     setCaptionHasMore((current) => (current === hasMore ? current : hasMore));
-  };
-
-  const handleShare = async () => {
-    try {
-      const shareText = `${post.content || 'Check out this post'} by @${post.authorHandle} on KasiVibe! ${post.linkUrl || ''}`;
-      await Share.share({
-        message: shareText.trim(),
-      });
-    } catch {
-      // ignore
-    }
   };
 
   const handleOpenLink = () => {
@@ -262,87 +250,61 @@ export const PostCard: React.FC<PostCardProps> = ({
         </View>
       )}
 
-      {/* Stats Line: Views, Shares, Time */}
-      <View style={styles.statsRow}>
-        <View style={styles.statsLeft}>
-          {/* Views */}
-          {/* Shares */}
+      {/* Metadata and actions */}
+      <View style={styles.metadataRow}>
+        <View style={styles.metadataActions}>
+          <View style={styles.metadataItem} accessibilityLabel={`Views, ${post.viewsCount}`}>
+            <Ionicons name="eye-outline" size={17} color={Colors.textSecondary} />
+            <Text style={styles.metadataValue}>{post.viewsCount}</Text>
+          </View>
+
           <TouchableOpacity
-            style={styles.statItem}
-            onPress={handleShare}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.metadataItem}
+            accessibilityRole="button"
+            accessibilityLabel={`Boza, ${post.bozaCount}`}
+            activeOpacity={0.75}
+            disabled={pendingInteractions?.has(`${post.id}:boza`)}
+            onPress={() => {
+              onView(post.id);
+              Animated.sequence([
+                Animated.timing(bozaScale, {
+                  toValue: 1.3,
+                  duration: 90,
+                  useNativeDriver: true,
+                }),
+                Animated.timing(bozaScale, {
+                  toValue: 1,
+                  duration: 130,
+                  useNativeDriver: true,
+                }),
+              ]).start();
+              onToggleBoza(post.id);
+            }}
           >
-            <Ionicons name="paper-plane-outline" size={14} color={Colors.textSecondary} />
-            <Text style={styles.statValue}>{post.sharesCount}</Text>
+            <Animated.View style={{ transform: [{ scale: bozaScale }] }}>
+              <MaterialCommunityIcons
+                name="fire"
+                size={19}
+                color={post.isBozaed ? '#FFB000' : Colors.textSecondary}
+              />
+            </Animated.View>
+            <Text style={[styles.metadataValue, post.isBozaed && styles.activeMetadataValue]}>
+              {post.bozaCount}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.metadataItem}
+            accessibilityRole="button"
+            accessibilityLabel={`Comments, ${post.commentsCount}`}
+            activeOpacity={0.75}
+            onPress={() => onOpenComments(post)}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={17} color={Colors.textSecondary} />
+            <Text style={styles.metadataValue}>{post.commentsCount}</Text>
           </TouchableOpacity>
         </View>
-
         <Text style={styles.timeAgoText}>{post.timeAgo}</Text>
-      </View>
-
-      {/* Action Row: Views, Sharp, Boza, Comments */}
-      <View style={styles.actionRow}>
-        <View style={[styles.actionButton, styles.statActionButton]}>
-          <Ionicons name="eye-outline" size={16} color={Colors.buttonTextDark} />
-          <Text style={styles.actionButtonText}>{post.viewsCount}</Text>
-        </View>
-
-        {/* Sharp Reaction Button */}
-        <TouchableOpacity
-          style={[
-            styles.actionButton,
-            post.isSharped && styles.activeButton,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={`Sharp, ${post.sharpCount}`}
-          activeOpacity={0.75}
-          disabled={pendingInteractions?.has(`${post.id}:sharp`)}
-          onPress={() => {
-            onView(post.id);
-            onToggleSharp(post.id);
-          }}
-        >
-          <Ionicons
-            name="flash"
-            size={16}
-            color={post.isSharped ? '#FFFFFF' : Colors.buttonTextDark}
-          />
-          <Text style={styles.actionButtonText}>{post.sharpCount}</Text>
-        </TouchableOpacity>
-
-        {/* Boza Reaction Button */}
-        <TouchableOpacity
-          style={[
-            styles.actionButton,
-            post.isBozaed && styles.activeButton,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={`Boza, ${post.bozaCount}`}
-          activeOpacity={0.75}
-          disabled={pendingInteractions?.has(`${post.id}:boza`)}
-          onPress={() => {
-            onView(post.id);
-            onToggleBoza(post.id);
-          }}
-        >
-          <MaterialCommunityIcons
-            name="fire"
-            size={19}
-            color={post.isBozaed ? '#FFFFFF' : Colors.buttonTextDark}
-          />
-          <Text style={styles.actionButtonText}>{post.bozaCount}</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.actionButton}
-          accessibilityRole="button"
-          accessibilityLabel={`Comments, ${post.commentsCount}`}
-          activeOpacity={0.75}
-          onPress={() => onOpenComments(post)}
-        >
-          <Ionicons name="chatbubble-ellipses" size={16} color={Colors.buttonTextDark} />
-          <Text style={styles.actionButtonText}>{post.commentsCount}</Text>
-        </TouchableOpacity>
       </View>
     </View>
   );
@@ -519,66 +481,36 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     marginTop: 1,
   },
-  statsRow: {
+  metadataRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 6,
-    marginBottom: 10,
     paddingHorizontal: 4,
   },
-  statsLeft: {
+  metadataActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 22,
   },
-  statItem: {
+  metadataItem: {
+    minWidth: 48,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
-  statValue: {
+  metadataValue: {
     color: Colors.textSecondary,
     fontSize: 12,
     fontWeight: '600',
-    marginLeft: 5,
+  },
+  activeMetadataValue: {
+    color: '#FFB000',
   },
   timeAgoText: {
     color: Colors.textSecondary,
     fontSize: 11.5,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  actionButton: {
-    height: 38,
-    flex: 1,
-    borderRadius: 12,
-    backgroundColor: Colors.cyanPrimary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    shadowColor: Colors.cyanPrimary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 2,
-    gap: 4,
-  },
-  statActionButton: {
-    shadowOpacity: 0,
-    elevation: 0,
-    gap: 4,
-  },
-  activeButton: {
-    backgroundColor: '#40F8FF',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
-  actionButtonText: {
-    color: Colors.buttonTextDark,
-    fontSize: 12,
-    fontWeight: '800',
   },
 });

@@ -388,7 +388,7 @@ export default function App() {
     setIsThreadLoading(false);
   };
 
-  const handleToggleReaction = async (postId: string, reaction: 'sharp' | 'boza') => {
+  const handleToggleBoza = async (postId: string) => {
     if (!currentUser) {
       setIsAuthModalOpen(true);
       return;
@@ -396,38 +396,38 @@ export default function App() {
 
     const post = posts.find((item) => item.id === postId);
     if (!post) return;
-    const actionKey = `${postId}:${reaction}`;
+    const actionKey = `${postId}:boza`;
     if (pendingInteractions.has(actionKey)) return;
-    const isActive = reaction === 'sharp' ? post.isSharped : post.isBozaed;
+    const isActive = post.isBozaed;
+    const countDelta = Math.max(0, post.bozaCount + (isActive ? -1 : 1)) - post.bozaCount;
+    const nextIsBozaed = !isActive;
 
     setPendingInteractions((pending) => new Set(pending).add(actionKey));
-    try {
-      await setPostReaction(currentUser.id, postId, reaction, !isActive);
-      setPosts((previousPosts) =>
-        previousPosts.map((item) => {
-          if (item.id !== postId) return item;
-          const reactionCount = reaction === 'sharp' ? item.sharpCount : item.bozaCount;
-          const countBeforeRequest =
-            reaction === 'sharp' ? post.sharpCount : post.bozaCount;
-          const nextCount =
-            reactionCount === countBeforeRequest
-              ? Math.max(0, reactionCount + (isActive ? -1 : 1))
-              : reactionCount;
-          if (reaction === 'sharp') {
-            return {
+    setPosts((previousPosts) =>
+      previousPosts.map((item) =>
+        item.id === postId
+          ? {
               ...item,
-              isSharped: !isActive,
-              sharpCount: nextCount,
-            };
-          }
-          return {
-            ...item,
-            isBozaed: !isActive,
-            bozaCount: nextCount,
-          };
-        })
-      );
+              isBozaed: nextIsBozaed,
+              bozaCount: Math.max(0, item.bozaCount + countDelta),
+            }
+          : item
+      )
+    );
+    try {
+      await setPostReaction(currentUser.id, postId, 'boza', nextIsBozaed);
     } catch (error) {
+      setPosts((previousPosts) =>
+        previousPosts.map((item) =>
+          item.id === postId
+            ? {
+                ...item,
+                isBozaed: item.isBozaed === nextIsBozaed ? isActive : item.isBozaed,
+                bozaCount: Math.max(0, item.bozaCount - countDelta),
+              }
+            : item
+        )
+      );
       Alert.alert(
         'Could not save reaction',
         error instanceof Error ? error.message : 'Please try again.'
@@ -440,9 +440,6 @@ export default function App() {
       });
     }
   };
-
-  const handleToggleSharp = (postId: string) => handleToggleReaction(postId, 'sharp');
-  const handleToggleBoza = (postId: string) => handleToggleReaction(postId, 'boza');
 
   const handleViewPost = (postId: string) => {
     if (!currentUser) return;
@@ -951,7 +948,6 @@ export default function App() {
                 renderItem={({ item }) => (
                   <PostCard
                     post={item}
-                    onToggleSharp={handleToggleSharp}
                     onToggleBoza={handleToggleBoza}
                     onOpenComments={handleOpenComments}
                     onView={handleViewPost}
