@@ -209,7 +209,7 @@ export async function signUp(details: RegistrationDetails): Promise<Registration
   if (!data.session) {
     return {
       user: null,
-      message: 'A confirmation email was requested. Check your inbox and spam folder. Supabase’s default email sender only delivers to project team addresses; configure custom SMTP in Supabase to send to other addresses.',
+      message: 'A confirmation email was requested. Check your inbox and spam folder, then sign in after confirming your email address.',
       requiresEmailConfirmation: true,
     };
   }

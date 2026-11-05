@@ -4,21 +4,40 @@ Cross-platform community and creator app built with Expo, React Native, and Type
 
 ## Production setup
 
-For local development, email confirmation is disabled in [`supabase/config.toml`](./supabase/config.toml) so signups work without SMTP. If testing against a hosted Supabase project, temporarily turn off **Confirm email** in its Authentication email-provider settings too; local config does not change hosted project settings. Turn confirmation back on before production deployment and configure a custom SMTP provider as described below.
+For local development, email confirmation is disabled in [`supabase/config.toml`](./supabase/config.toml) so signups work without SMTP. Local Supabase captures outgoing emails in its local email testing server; it does not send them through Resend. If testing against a hosted Supabase project, temporarily turn off **Confirm email** in its Authentication email-provider settings too; local config does not change hosted project settings. Turn confirmation back on before production deployment and configure Resend SMTP as described below.
 
 In Expo development builds, unauthenticated users also see a **Use test account** button. It creates a real Supabase anonymous user so account-backed features can be tested without an email address; it is not an administrator account. Anonymous sign-ins are enabled in the local Supabase config for this purpose. If using a hosted project, enable anonymous sign-ins in its Auth settings only on a non-production project. The button is hidden in production builds, but that does not disable the backend feature: disable anonymous sign-ins in Supabase before launch.
 
-KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, profiles, feed posts, and uploaded media.
+KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, profiles, feed posts, and uploaded media. Hosted account registration requires email confirmation and a working SMTP provider.
 
 1. Create a Supabase project and copy `.env.example` to `.env.local`.
-2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project Connect/API settings. These are client-side values; never put a `service_role` key in the app.
-3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. The migrations create the core schema, social interactions, and direct messaging.
-4. In the hosted Supabase project, set **Authentication → URL Configuration → Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Keep any redirect URLs needed for local and mobile development. The values in [`supabase/config.toml`](./supabase/config.toml) configure local Supabase and do not update hosted project settings. For reliable delivery to users, set up a custom SMTP provider in the Supabase project's **Authentication → SMTP Settings**. Supabase's default SMTP service is intended for testing: it only sends to authorized team addresses and is heavily rate-limited. See the [Supabase SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp).
-5. Restart Expo after setting environment variables:
+2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project's Connect/API settings. These are client-side values; never put a `service_role` key in the app.
+3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. They create the core schema, social interactions, and direct messaging.
+4. Configure Resend:
+   - Add and verify a sending domain you control in Resend, and publish the DNS records Resend provides (including SPF and DKIM). Wait for the domain to show as verified.
+   - In Resend, create an API key with permission to send from that domain. Keep it private; do not put it in `.env.local`, Expo config, or app code.
+   - Use a From address on the verified domain, such as `no-reply@your-domain`. The address must be authorized by the verified domain.
+5. In the hosted Supabase project, open **Authentication → Email → SMTP Settings**, enable custom SMTP, and enter:
+
+   | Setting | Value |
+   | --- | --- |
+   | Sender email | The From address on your verified domain, e.g. `no-reply@your-domain` |
+   | Sender name | `KasiVibe` |
+   | Host | `smtp.resend.com` |
+   | Port | `465` |
+   | Username | `resend` |
+   | Password | Your Resend API key |
+
+   Save the settings. SMTP credentials belong only in the Supabase dashboard, not in this app. See [Resend's Supabase SMTP guide](https://resend.com/docs/send-with-supabase-smtp) and the [Supabase SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp).
+6. In **Authentication → Providers → Email**, make sure email/password sign-in and **Confirm email** are enabled. The local value `enable_confirmations = false` in [`supabase/config.toml`](./supabase/config.toml) is for local development only and does not change the hosted project.
+7. In **Authentication → URL Configuration**, set **Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Add only the additional local or mobile callback URLs you actually use. The app currently sends confirmation links to the configured site URL; after confirming, users can return to the app and sign in.
+8. Restart Expo after setting environment variables:
 
    ```bash
    npx expo start
    ```
+
+For a first end-to-end check, register with an inbox outside your Supabase organization, open the confirmation message, then sign in. If the email does not arrive, check the Resend domain verification and email logs, then Supabase **Authentication → Logs** and SMTP settings. Supabase's built-in sender is only for testing and is restricted to authorized team addresses.
 
 The migration creates the profile and post tables, profile-creation trigger, row-level security policies, and public `avatars` and `post-media` buckets. Users can only upload to their own storage folder. The post-media bucket has a 50 MB file limit.
 
