@@ -11,11 +11,9 @@ export interface PickMediaResult {
   fileSize?: number;
 }
 
-function takePhotoWithWebCamera(): Promise<PickMediaResult> {
-  if (typeof document === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-    return Promise.reject(
-      new Error('Camera access is unavailable. Use a secure browser connection or choose a photo.')
-    );
+function captureWithWebCamera(mediaType: 'image' | 'video'): Promise<PickMediaResult> {
+  if (typeof document === 'undefined') {
+    return Promise.reject(new Error('Camera access is unavailable in this environment.'));
   }
 
   return new Promise((resolve, reject) => {
@@ -49,7 +47,7 @@ function takePhotoWithWebCamera(): Promise<PickMediaResult> {
 
     const title = document.createElement('h2');
     title.id = 'web-camera-title';
-    title.textContent = 'Take a photo';
+    title.textContent = mediaType === 'image' ? 'Take a photo' : 'Record a video';
     Object.assign(title.style, { margin: '0 0 12px', fontSize: '20px' });
 
     const video = document.createElement('video');
@@ -93,7 +91,7 @@ function takePhotoWithWebCamera(): Promise<PickMediaResult> {
     };
 
     const cancelButton = makeButton('Cancel');
-    const captureButton = makeButton('Take photo');
+    const captureButton = makeButton(mediaType === 'image' ? 'Take photo' : 'Start recording');
     captureButton.disabled = true;
     captureButton.style.background = '#00d1d1';
     buttons.append(cancelButton, captureButton);
@@ -102,9 +100,12 @@ function takePhotoWithWebCamera(): Promise<PickMediaResult> {
     document.body.append(overlay);
 
     let stream: MediaStream | null = null;
+    let recorder: MediaRecorder | null = null;
+    let recordedChunks: Blob[] = [];
     let isClosed = false;
 
     const cleanup = () => {
+      if (recorder?.state === 'recording') recorder.stop();
       stream?.getTracks().forEach((track) => track.stop());
       video.srcObject = null;
       overlay.remove();
@@ -128,33 +129,68 @@ function takePhotoWithWebCamera(): Promise<PickMediaResult> {
     });
     document.addEventListener('keydown', handleKeyDown);
 
-    void navigator.mediaDevices
-      .getUserMedia({ audio: false, video: true })
-      .then((cameraStream) => {
-        if (isClosed) {
-          cameraStream.getTracks().forEach((track) => track.stop());
+    const saveVideo = () => {
+      if (isClosed) return;
+      const mimeType = recorder?.mimeType || recordedChunks[0]?.type || 'video/webm';
+      const blob = new Blob(recordedChunks, { type: mimeType });
+      if (!blob.size) {
+        recorder = null;
+        recordedChunks = [];
+        captureButton.disabled = false;
+        captureButton.textContent = 'Start recording';
+        status.textContent = 'No video was captured. Please try recording again.';
+        return;
+      }
+
+      isClosed = true;
+      cleanup();
+      const normalizedMimeType = mimeType.split(';', 1)[0];
+      const extension = normalizedMimeType === 'video/mp4'
+        ? 'mp4'
+        : normalizedMimeType === 'video/quicktime'
+          ? 'mov'
+          : 'webm';
+      resolve({
+        cancelled: false,
+        uri: URL.createObjectURL(blob),
+        type: 'video',
+        fileName: `camera-${Date.now()}.${extension}`,
+        mimeType: normalizedMimeType,
+        fileSize: blob.size,
+      });
+    };
+
+    captureButton.addEventListener('click', () => {
+      if (isClosed) return;
+
+      if (mediaType === 'video') {
+        if (recorder?.state === 'recording') {
+          captureButton.disabled = true;
+          status.textContent = 'Preparing your video...';
+          recorder.stop();
           return;
         }
 
-        stream = cameraStream;
-        video.srcObject = cameraStream;
-        void video.play().then(() => {
-          captureButton.disabled = false;
-          status.textContent = '';
-        }).catch((error: unknown) => {
-          status.textContent = 'Could not start the camera preview. Check browser permissions and try again.';
-          console.error('Could not start web camera preview.', error);
-        });
-      })
-      .catch((error: unknown) => {
-        if (isClosed) return;
-        isClosed = true;
-        cleanup();
-        reject(error);
-      });
+        if (!stream || typeof MediaRecorder === 'undefined') return;
+        try {
+          recordedChunks = [];
+          recorder = new MediaRecorder(stream);
+          recorder.addEventListener('dataavailable', (event) => {
+            if (event.data.size) recordedChunks.push(event.data);
+          });
+          recorder.addEventListener('stop', saveVideo, { once: true });
+          recorder.start();
+          captureButton.textContent = 'Stop and use video';
+          status.textContent = 'Recording...';
+        } catch (error) {
+          status.textContent = error instanceof Error
+            ? `Could not start recording: ${error.message}`
+            : 'Could not start recording. Please try again.';
+        }
+        return;
+      }
 
-    captureButton.addEventListener('click', () => {
-      if (isClosed || !video.videoWidth || !video.videoHeight) return;
+      if (!video.videoWidth || !video.videoHeight) return;
 
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth;
@@ -185,6 +221,55 @@ function takePhotoWithWebCamera(): Promise<PickMediaResult> {
         });
       }, 'image/jpeg', 0.85);
     });
+
+    const mediaDevices = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+    if (!mediaDevices?.getUserMedia) {
+      status.textContent = 'Camera access is unavailable. Use a secure browser connection and allow camera access.';
+      return;
+    }
+
+    void mediaDevices
+      .getUserMedia({
+        audio: mediaType === 'video',
+        video: { facingMode: { ideal: 'environment' } },
+      })
+      .then((cameraStream) => {
+        if (isClosed) {
+          cameraStream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+
+        stream = cameraStream;
+        if (mediaType === 'video') {
+          try {
+            if (typeof MediaRecorder === 'undefined') {
+              status.textContent = 'Video recording is not supported by this browser.';
+              return;
+            }
+            new MediaRecorder(cameraStream);
+          } catch (error) {
+            status.textContent = error instanceof Error
+              ? `Video recording is not supported: ${error.message}`
+              : 'Video recording is not supported by this browser.';
+            return;
+          }
+        }
+        video.srcObject = cameraStream;
+        void video.play().then(() => {
+          captureButton.disabled = false;
+          status.textContent = '';
+        }).catch((error: unknown) => {
+          status.textContent = 'Could not start the camera preview. Check browser permissions and try again.';
+          captureButton.disabled = true;
+          console.error('Could not start web camera preview.', error);
+        });
+      })
+      .catch((error: unknown) => {
+        if (isClosed) return;
+        const detail = error instanceof Error ? ` ${error.message}` : '';
+        status.textContent = `Could not access the camera.${detail} Check browser permissions and use a secure connection.`;
+        captureButton.disabled = true;
+      });
   });
 }
 
@@ -194,7 +279,7 @@ function takePhotoWithWebCamera(): Promise<PickMediaResult> {
 export async function takePhotoWithCamera(): Promise<PickMediaResult> {
   try {
     if (Platform.OS === 'web') {
-      return await takePhotoWithWebCamera();
+      return await captureWithWebCamera('image');
     }
 
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
@@ -322,15 +407,17 @@ export async function pickVideoFromGallery(): Promise<PickMediaResult> {
  */
 export async function recordVideoWithCamera(): Promise<PickMediaResult> {
   try {
-    if (Platform.OS !== 'web') {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(
-          'Camera Permission Required',
-          'Please allow camera access in your settings to record video.'
-        );
-        return { cancelled: true };
-      }
+    if (Platform.OS === 'web') {
+      return await captureWithWebCamera('video');
+    }
+
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert(
+        'Camera Permission Required',
+        'Please allow camera access in your settings to record video.'
+      );
+      return { cancelled: true };
     }
 
     const result = await ImagePicker.launchCameraAsync({

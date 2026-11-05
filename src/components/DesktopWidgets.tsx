@@ -86,7 +86,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
         />
       </View>
 
-      <View style={styles.card}>
+      <View style={[styles.card, styles.trendingCard]}>
         <View style={styles.cardHeader}>
           <View style={styles.trendingTitleRow}>
             <Ionicons name="trending-up" size={17} color={Colors.cyanPrimary} />
@@ -164,6 +164,9 @@ const styles = StyleSheet.create({
     height: 280,
     marginBottom: 20,
   },
+  trendingCard: {
+    height: 240,
+  },
   cardHeader: {
     marginBottom: 12,
   },
@@ -231,7 +234,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   topicList: {
-    gap: 10,
+    gap: 8,
     paddingBottom: 2,
   },
   topicRow: {
@@ -240,7 +243,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 229, 255, 0.045)',
     borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 9,
+    paddingVertical: 8,
     gap: 10,
   },
   topicRank: {
