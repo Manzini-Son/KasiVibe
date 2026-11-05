@@ -29,6 +29,7 @@ export async function takePhotoWithCamera(): Promise<PickMediaResult> {
 
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
+      cameraType: ImagePicker.CameraType.back,
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.85,
@@ -155,6 +156,7 @@ export async function recordVideoWithCamera(): Promise<PickMediaResult> {
 
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['videos'],
+      cameraType: ImagePicker.CameraType.back,
       allowsEditing: true,
       quality: 0.85,
     });
