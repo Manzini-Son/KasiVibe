@@ -283,11 +283,11 @@ export const PostCard: React.FC<PostCardProps> = ({
                 setIsCaptionExpanded((expanded) => !expanded);
               }}
               accessibilityRole="button"
-              accessibilityLabel={isCaptionExpanded ? 'Show less' : 'Read more'}
+              accessibilityLabel={isCaptionExpanded ? 'Show less' : 'More'}
               style={styles.readMoreButton}
             >
               <Text style={styles.readMoreText}>
-                {isCaptionExpanded ? 'Show less' : 'Read more'}
+                {isCaptionExpanded ? 'Show less' : 'more'}
               </Text>
             </TouchableOpacity>
           )}

@@ -209,7 +209,8 @@ export async function signUp(details: RegistrationDetails): Promise<Registration
   if (!data.session) {
     return {
       user: null,
-      message: 'A confirmation email was requested. Check your inbox and spam folder, then sign in after confirming your email address.',
+      message:
+        'If you already have an account with this email, switch to Sign In. Otherwise, check your inbox and spam folder for a confirmation email.',
       requiresEmailConfirmation: true,
     };
   }
