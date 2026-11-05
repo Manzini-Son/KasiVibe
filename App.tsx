@@ -758,40 +758,45 @@ export default function App() {
   const handleRemovePost = (post: Post) => {
     if (!currentUser || post.authorId !== currentUser.id) return;
 
+    const removePost = async () => {
+      try {
+        await deletePost(currentUser.id, post.id);
+        setPosts((previousPosts) =>
+          previousPosts.filter((currentPost) => currentPost.id !== post.id)
+        );
+        setAllProfiles((profiles) =>
+          profiles.map((profile) =>
+            profile.id === currentUser.id
+              ? { ...profile, postsCount: Math.max(0, profile.postsCount - 1) }
+              : profile
+          )
+        );
+        if (activeCommentPostId.current === post.id) {
+          activeCommentPostId.current = null;
+          setActiveCommentPost(null);
+          setAreCommentsLoading(false);
+          setCommentsError('');
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Please try again.';
+        if (Platform.OS === 'web') {
+          window.alert(`Could not remove post: ${message}`);
+        } else {
+          Alert.alert('Could not remove post', message);
+        }
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (window.confirm('Remove post? This post will be permanently removed.')) {
+        void removePost();
+      }
+      return;
+    }
+
     Alert.alert('Remove post?', 'This post will be permanently removed.', [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            try {
-              await deletePost(currentUser.id, post.id);
-              setPosts((previousPosts) =>
-                previousPosts.filter((currentPost) => currentPost.id !== post.id)
-              );
-              setAllProfiles((profiles) =>
-                profiles.map((profile) =>
-                  profile.id === currentUser.id
-                    ? { ...profile, postsCount: Math.max(0, profile.postsCount - 1) }
-                    : profile
-                )
-              );
-              if (activeCommentPostId.current === post.id) {
-                activeCommentPostId.current = null;
-                setActiveCommentPost(null);
-                setAreCommentsLoading(false);
-                setCommentsError('');
-              }
-            } catch (error) {
-              Alert.alert(
-                'Could not remove post',
-                error instanceof Error ? error.message : 'Please try again.'
-              );
-            }
-          })();
-        },
-      },
+      { text: 'Remove', style: 'destructive', onPress: () => void removePost() },
     ]);
   };
 
