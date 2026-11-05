@@ -15,6 +15,7 @@ import { Post } from '../types';
 import { Colors } from '../theme/colors';
 import { MlandeleButton } from './MlandeleButton';
 import { VideoAttachment } from './VideoAttachment';
+import { ShareDestination } from './SharePostModal';
 
 interface PostCardProps {
   post: Post;
@@ -24,6 +25,10 @@ interface PostCardProps {
   onSelectHashtag?: (tag: string) => void;
   onToggleFollow?: (authorHandle: string) => void;
   onOpenAuthorProfile?: (authorHandle: string) => void;
+  currentUserId?: string;
+  onEditPost?: (post: Post) => void;
+  onRemovePost?: (post: Post) => void;
+  onSharePost?: (post: Post, destination: ShareDestination) => void;
   pendingInteractions?: ReadonlySet<string>;
 }
 
@@ -35,11 +40,17 @@ export const PostCard: React.FC<PostCardProps> = ({
   onSelectHashtag,
   onToggleFollow,
   onOpenAuthorProfile,
+  currentUserId,
+  onEditPost,
+  onRemovePost,
+  onSharePost,
   pendingInteractions,
 }) => {
   const [isCaptionExpanded, setIsCaptionExpanded] = React.useState(false);
   const [captionHasMore, setCaptionHasMore] = React.useState(false);
+  const [isOptionsOpen, setIsOptionsOpen] = React.useState(false);
   const [bozaScale] = React.useState(() => new Animated.Value(1));
+  const isOwner = !!currentUserId && post.authorId === currentUserId;
 
   const handleCaptionLayout = (event: TextLayoutEvent) => {
     const hasMore = event.nativeEvent.lines.length > 3;
@@ -53,26 +64,9 @@ export const PostCard: React.FC<PostCardProps> = ({
     });
   };
 
-  const handleMoreOptions = () => {
-    Alert.alert(
-      `Post by @${post.authorHandle}`,
-      'Choose an action',
-      [
-        {
-          text: 'Copy Link',
-          onPress: () => {
-            if (post.linkUrl) {
-              Alert.alert('Copied!', post.linkUrl);
-            } else {
-              Alert.alert('Copied!', `https://kasivibe.com/post/${post.id}`);
-            }
-          },
-        },
-        { text: 'Report Post', style: 'destructive', onPress: () => Alert.alert('Reported', 'Thank you for keeping KasiVibe safe') },
-        { text: 'Cancel', style: 'cancel' },
-      ],
-      { cancelable: true }
-    );
+  const handleShare = (destination: ShareDestination) => {
+    setIsOptionsOpen(false);
+    onSharePost?.(post, destination);
   };
 
   const hasMedia = !!post.mediaUrl && post.mediaType !== 'none';
@@ -80,7 +74,10 @@ export const PostCard: React.FC<PostCardProps> = ({
   const hasContent = !!post.content;
 
   return (
-    <View style={styles.cardContainer} onTouchStart={() => onView(post.id)}>
+    <View
+      style={[styles.cardContainer, isOptionsOpen && styles.cardContainerMenuOpen]}
+      onTouchStart={() => onView(post.id)}
+    >
       {/* Post Author Header */}
       <View style={styles.headerRow}>
         <TouchableOpacity
@@ -137,16 +134,120 @@ export const PostCard: React.FC<PostCardProps> = ({
 
           {/* More Options */}
           <TouchableOpacity
-            onPress={handleMoreOptions}
+            onPress={() => setIsOptionsOpen((open) => !open)}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={styles.moreButton}
+            accessibilityRole="button"
+            accessibilityLabel="Post actions"
+            accessibilityState={{ expanded: isOptionsOpen }}
           >
             <Feather name="more-horizontal" size={18} color={Colors.textSecondary} />
           </TouchableOpacity>
         </View>
       </View>
 
+      {isOptionsOpen && (
+        <>
+          <TouchableOpacity
+            style={styles.menuDismissOverlay}
+            onPress={() => setIsOptionsOpen(false)}
+            activeOpacity={1}
+            accessibilityLabel="Close post actions"
+          />
+          <View style={styles.optionsMenu} accessibilityRole="menu">
+            {isOwner && (
+              <>
+                <TouchableOpacity
+                  style={styles.optionItem}
+                  onPress={() => {
+                    setIsOptionsOpen(false);
+                    onEditPost?.(post);
+                  }}
+                  accessibilityRole="menuitem"
+                >
+                  <Feather name="edit-2" size={16} color={Colors.textPrimary} />
+                  <Text style={styles.optionText}>Edit</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.optionItem}
+                  onPress={() => {
+                    setIsOptionsOpen(false);
+                    onRemovePost?.(post);
+                  }}
+                  accessibilityRole="menuitem"
+                >
+                  <Feather name="trash-2" size={16} color="#FF4757" />
+                  <Text style={styles.removeOptionText}>Remove</Text>
+                </TouchableOpacity>
+              </>
+            )}
+            <TouchableOpacity
+              style={styles.optionItem}
+              onPress={() => handleShare('wall')}
+              accessibilityRole="menuitem"
+            >
+              <Feather name="share-2" size={16} color={Colors.textPrimary} />
+              <Text style={styles.optionText}>Share on my wall</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.optionItem}
+              onPress={() => handleShare('group')}
+              accessibilityRole="menuitem"
+            >
+              <Feather name="users" size={16} color={Colors.textPrimary} />
+              <Text style={styles.optionText}>Share to a group</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.optionItem}
+              onPress={() => handleShare('email')}
+              accessibilityRole="menuitem"
+            >
+              <Feather name="mail" size={16} color={Colors.textPrimary} />
+              <Text style={styles.optionText}>Share by email</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
+
       {/* Caption Content (Text) */}
+      {post.sharedPost && (
+        <View style={styles.sharedPostContainer}>
+          <View style={styles.sharedPostHeader}>
+            {post.sharedPost.authorAvatar ? (
+              <Image source={{ uri: post.sharedPost.authorAvatar }} style={styles.sharedPostAvatar} />
+            ) : (
+              <View style={[styles.sharedPostAvatar, styles.sharedPostAvatarFallback]}>
+                <Feather name="user" size={14} color={Colors.cyanPrimary} />
+              </View>
+            )}
+            <View style={styles.sharedPostAuthorMeta}>
+              <Text style={styles.sharedPostAuthorName}>{post.sharedPost.authorName}</Text>
+              <Text style={styles.sharedPostHandle}>@{post.sharedPost.authorHandle}</Text>
+            </View>
+            <Feather name="repeat" size={16} color={Colors.cyanPrimary} />
+          </View>
+          {!!post.sharedPost.content && (
+            <Text style={styles.sharedPostText}>{post.sharedPost.content}</Text>
+          )}
+          {post.sharedPost.hashtags.length > 0 && (
+            <Text style={styles.sharedPostTags}>{post.sharedPost.hashtags.join(' ')}</Text>
+          )}
+          {post.sharedPost.mediaType === 'video' && post.sharedPost.mediaUrl ? (
+            <VideoAttachment uri={post.sharedPost.mediaUrl} style={styles.sharedPostMedia} />
+          ) : post.sharedPost.mediaType === 'image' && post.sharedPost.mediaUrl ? (
+            <Image
+              source={{ uri: post.sharedPost.mediaUrl }}
+              style={styles.sharedPostMedia}
+              resizeMode="cover"
+            />
+          ) : null}
+          {!!post.sharedPost.linkUrl && (
+            <Text style={styles.sharedPostLink} numberOfLines={1}>
+              {post.sharedPost.linkTitle || post.sharedPost.linkUrl}
+            </Text>
+          )}
+        </View>
+      )}
       {hasContent && (
         <View style={styles.captionContainer}>
           <Text
@@ -325,6 +426,10 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 4,
   },
+  cardContainerMenuOpen: {
+    zIndex: 10,
+    elevation: 10,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -396,6 +501,103 @@ const styles = StyleSheet.create({
   },
   moreButton: {
     padding: 4,
+  },
+  menuDismissOverlay: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 5,
+  },
+  optionsMenu: {
+    position: 'absolute',
+    top: 48,
+    right: 12,
+    width: 208,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    backgroundColor: Colors.cardBackground,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 12,
+    zIndex: 6,
+  },
+  optionItem: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+  },
+  optionText: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  removeOptionText: {
+    color: '#FF4757',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  sharedPostContainer: {
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 12,
+    backgroundColor: '#111722',
+  },
+  sharedPostHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  sharedPostAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  sharedPostAvatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.cardBackground,
+  },
+  sharedPostAuthorMeta: {
+    flex: 1,
+    marginLeft: 8,
+  },
+  sharedPostAuthorName: {
+    color: Colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sharedPostHandle: {
+    color: Colors.textSecondary,
+    fontSize: 11,
+    marginTop: 1,
+  },
+  sharedPostText: {
+    color: Colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  sharedPostTags: {
+    color: Colors.cyanPrimary,
+    fontSize: 12,
+    marginTop: 5,
+  },
+  sharedPostMedia: {
+    width: '100%',
+    height: 250,
+    borderRadius: 8,
+    marginTop: 8,
+    backgroundColor: '#000',
+  },
+  sharedPostLink: {
+    color: Colors.cyanPrimary,
+    fontSize: 12,
+    marginTop: 8,
   },
   captionContainer: {
     marginBottom: 12,

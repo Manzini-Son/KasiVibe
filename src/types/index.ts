@@ -35,7 +35,38 @@ export interface Post {
   isSharped: boolean;
   isBozaed: boolean;
   isFollowingAuthor?: boolean;
+  sharedPost?: SharedPost;
   comments: Comment[];
+}
+
+export interface SharedPost {
+  id: string;
+  authorName: string;
+  authorHandle: string;
+  authorAvatar: string;
+  content: string;
+  hashtags: string[];
+  mediaType?: 'image' | 'video' | 'none';
+  mediaUrl?: string;
+  linkUrl?: string;
+  linkTitle?: string;
+}
+
+export interface ShareGroup {
+  id: string;
+  name: string;
+  createdBy: string;
+}
+
+export interface GroupSharePreview {
+  id: string;
+  postId: string;
+  authorHandle: string;
+  content: string;
+  mediaType?: 'image' | 'video' | 'none';
+  mediaUrl?: string;
+  linkUrl?: string;
+  createdAt: string;
 }
 
 export interface DirectMessage {

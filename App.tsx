@@ -10,6 +10,7 @@ import {
   Platform,
   Alert,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -27,6 +28,7 @@ import { PostCard } from './src/components/PostCard';
 import { SearchBar } from './src/components/SearchBar';
 import { CreatePostModal, NewPostData } from './src/components/CreatePostModal';
 import { CommentsModal } from './src/components/CommentsModal';
+import { ShareDestination, SharePostModal } from './src/components/SharePostModal';
 import { MessagesModal } from './src/components/MessagesModal';
 import { AuthModal } from './src/components/AuthModal';
 import { ProfileModal } from './src/components/ProfileModal';
@@ -38,10 +40,13 @@ import { formatTimeAgo } from './src/utils/timeAgo';
 import {
   createPost,
   createPostComment,
+  createWallPostShare,
+  deletePost,
   deletePostComment,
   isSupabaseConfigured,
   loadPosts,
   loadPostComments,
+  loadPostViewState,
   loadProfiles,
   loadMessageConversation,
   loadMessageInbox,
@@ -57,10 +62,13 @@ import {
   setFollow,
   setCommentLike,
   setPostReaction,
+  sharePostToGroup,
+  recordEmailPostShare,
   sendDirectMessage,
   startDirectMessage,
   supabase,
   updateProfile,
+  updatePost,
 } from './src/services/auth';
 
 export default function App() {
@@ -94,6 +102,9 @@ export default function App() {
 
   // Modal States
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingPost, setEditingPost] = useState<Post | null>(null);
+  const [sharingPost, setSharingPost] = useState<Post | null>(null);
+  const [shareDestination, setShareDestination] = useState<ShareDestination>('wall');
   const [isMessagesModalOpen, setIsMessagesModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [activeCommentPost, setActiveCommentPost] = useState<Post | null>(null);
@@ -206,6 +217,7 @@ export default function App() {
           const updatedPost = payload.new as {
             id: string;
             views_count: number;
+            shares_count: number;
             sharp_count: number;
             boza_count: number;
             comments_count: number;
@@ -215,7 +227,10 @@ export default function App() {
               post.id === updatedPost.id
                 ? {
                     ...post,
-                    viewsCount: String(updatedPost.views_count),
+                    viewsCount: String(
+                      Math.max(Number.parseInt(post.viewsCount, 10) || 0, updatedPost.views_count)
+                    ),
+                    sharesCount: String(updatedPost.shares_count),
                     sharpCount: updatedPost.sharp_count,
                     bozaCount: updatedPost.boza_count,
                     commentsCount: updatedPost.comments_count,
@@ -227,7 +242,10 @@ export default function App() {
             active?.id === updatedPost.id
               ? {
                   ...active,
-                  viewsCount: String(updatedPost.views_count),
+                  viewsCount: String(
+                    Math.max(Number.parseInt(active.viewsCount, 10) || 0, updatedPost.views_count)
+                  ),
+                  sharesCount: String(updatedPost.shares_count),
                   sharpCount: updatedPost.sharp_count,
                   bozaCount: updatedPost.boza_count,
                   commentsCount: updatedPost.comments_count,
@@ -280,6 +298,20 @@ export default function App() {
       5
     );
   }, [allProfiles, posts, currentUser]);
+
+  const trendingTopics = useMemo(() => {
+    const topicCounts = new Map<string, number>();
+    posts.forEach((post) => {
+      post.hashtags.forEach((tag) => {
+        const topic = tag.trim();
+        if (topic) topicCounts.set(topic, (topicCounts.get(topic) || 0) + 1);
+      });
+    });
+
+    return Array.from(topicCounts, ([tag, postCount]) => ({ tag, postCount })).sort(
+      (a, b) => b.postCount - a.postCount || a.tag.localeCompare(b.tag)
+    );
+  }, [posts]);
 
   const onRefresh = async () => {
     setIsRefreshing(true);
@@ -444,7 +476,12 @@ export default function App() {
   const handleViewPost = (postId: string) => {
     if (!currentUser) return;
     const post = posts.find((item) => item.id === postId);
-    if (!post || post.hasViewed || pendingPostViews.current.has(postId)) return;
+    if (
+      !post ||
+      post.authorId === currentUser.id ||
+      post.hasViewed ||
+      pendingPostViews.current.has(postId)
+    ) return;
 
     pendingPostViews.current.add(postId);
     setPosts((previous) =>
@@ -463,29 +500,111 @@ export default function App() {
         setPosts((previous) =>
           previous.map((item) =>
             item.id === postId
-              ? { ...item, hasViewed: true, viewsCount: String(viewsCount) }
-              : item
-          )
-        );
-      })
-      .catch((error: unknown) => {
-        setPosts((previous) =>
-          previous.map((item) =>
-            item.id === postId
               ? {
                   ...item,
-                  hasViewed: false,
-                  viewsCount: String(Math.max(0, (Number.parseInt(item.viewsCount, 10) || 0) - 1)),
+                  hasViewed: true,
+                  viewsCount: String(
+                    Math.max(Number.parseInt(item.viewsCount, 10) || 0, viewsCount)
+                  ),
                 }
               : item
           )
         );
+      })
+      .catch(async (error: unknown) => {
+        let reconciliationError: unknown;
+        try {
+          const viewState = await loadPostViewState(postId, currentUser.id);
+          setPosts((previous) =>
+            previous.map((item) =>
+              item.id === postId
+                ? {
+                    ...item,
+                    hasViewed: viewState.hasViewed,
+                    viewsCount: String(viewState.viewsCount),
+                  }
+                : item
+            )
+          );
+          if (viewState.hasViewed) return;
+        } catch (refreshError) {
+          reconciliationError = refreshError;
+          setPosts((previous) =>
+            previous.map((item) =>
+              item.id === postId
+                ? {
+                    ...item,
+                    hasViewed: false,
+                    viewsCount: String(
+                      Math.max(0, (Number.parseInt(item.viewsCount, 10) || 0) - 1)
+                    ),
+                  }
+                : item
+            )
+          );
+        }
         Alert.alert(
           'Could not record post view',
-          error instanceof Error ? error.message : 'Please try again.'
+          [
+            error instanceof Error ? error.message : 'Please try again.',
+            reconciliationError instanceof Error
+              ? `Could not refresh the saved view count: ${reconciliationError.message}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join('\n')
         );
       })
       .finally(() => pendingPostViews.current.delete(postId));
+  };
+
+  const handleOpenShare = (post: Post, destination: ShareDestination) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setSharingPost(post);
+    setShareDestination(destination);
+  };
+
+  const handleShareToWall = async (post: Post) => {
+    if (!currentUser) throw new Error('Sign in before sharing a post.');
+    const sharedPost = await createWallPostShare(currentUser, post);
+    setPosts((previous) => [sharedPost, ...previous.filter((item) => item.id !== sharedPost.id)]);
+    setAllProfiles((previous) =>
+      previous.map((profile) =>
+        profile.id === currentUser.id
+          ? { ...profile, postsCount: profile.postsCount + 1 }
+          : profile
+      )
+    );
+    setViewedProfile((previous) =>
+      previous?.id === currentUser.id && 'postsCount' in previous
+        ? { ...previous, postsCount: previous.postsCount + 1 }
+        : previous
+    );
+  };
+
+  const handleShareToGroup = async (post: Post, groupId: string) => {
+    if (!currentUser) throw new Error('Sign in before sharing a post.');
+    await sharePostToGroup(currentUser.id, post, groupId);
+  };
+
+  const handleShareByEmail = async (post: Post, recipient: string) => {
+    if (!currentUser) throw new Error('Sign in before sharing a post.');
+    const originalPost = post.sharedPost;
+    const postUrl = `https://kasivibe.com/post/${originalPost?.id || post.id}`;
+    const authorHandle = originalPost?.authorHandle || post.authorHandle;
+    const body = [
+      `Check out @${authorHandle}'s post on KasiVibe:`,
+      originalPost?.content || post.content || '',
+      postUrl,
+    ].filter(Boolean).join('\n\n');
+    const mailto = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(
+      `Post by @${authorHandle} on KasiVibe`
+    )}&body=${encodeURIComponent(body)}`;
+    await Linking.openURL(mailto);
+    await recordEmailPostShare(currentUser.id, post);
   };
 
   const handleToggleFollow = async (identifier: string) => {
@@ -597,7 +716,83 @@ export default function App() {
       setIsAuthModalOpen(true);
       return;
     }
+    setEditingPost(null);
     setIsCreateModalOpen(true);
+  };
+
+  const handleUpdatePost = async (postData: NewPostData) => {
+    if (!currentUser || !editingPost) {
+      throw new Error('You must be signed in to edit this post.');
+    }
+
+    const updatedPost = await updatePost(currentUser, editingPost.id, postData);
+    setPosts((previousPosts) =>
+      previousPosts.map((post) =>
+        post.id === updatedPost.id
+          ? {
+              ...post,
+              ...updatedPost,
+              hasViewed: post.hasViewed,
+              isSharped: post.isSharped,
+              isBozaed: post.isBozaed,
+              isFollowingAuthor: post.isFollowingAuthor,
+              sharedPost: post.sharedPost,
+              comments: post.comments,
+            }
+          : post
+      )
+    );
+    setActiveCommentPost((active) =>
+      active?.id === updatedPost.id
+        ? { ...active, ...updatedPost, comments: active.comments }
+        : active
+    );
+  };
+
+  const handleEditPost = (post: Post) => {
+    if (!currentUser || post.authorId !== currentUser.id) return;
+    setEditingPost(post);
+    setIsCreateModalOpen(true);
+  };
+
+  const handleRemovePost = (post: Post) => {
+    if (!currentUser || post.authorId !== currentUser.id) return;
+
+    Alert.alert('Remove post?', 'This post will be permanently removed.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deletePost(currentUser.id, post.id);
+              setPosts((previousPosts) =>
+                previousPosts.filter((currentPost) => currentPost.id !== post.id)
+              );
+              setAllProfiles((profiles) =>
+                profiles.map((profile) =>
+                  profile.id === currentUser.id
+                    ? { ...profile, postsCount: Math.max(0, profile.postsCount - 1) }
+                    : profile
+                )
+              );
+              if (activeCommentPostId.current === post.id) {
+                activeCommentPostId.current = null;
+                setActiveCommentPost(null);
+                setAreCommentsLoading(false);
+                setCommentsError('');
+              }
+            } catch (error) {
+              Alert.alert(
+                'Could not remove post',
+                error instanceof Error ? error.message : 'Please try again.'
+              );
+            }
+          })();
+        },
+      },
+    ]);
   };
 
   // Sign out
@@ -954,6 +1149,10 @@ export default function App() {
                     onSelectHashtag={(tag) => setSelectedTagFilter(tag)}
                     onToggleFollow={handleToggleFollow}
                     onOpenAuthorProfile={handleOpenAuthorProfile}
+                    currentUserId={currentUser?.id}
+                    onEditPost={handleEditPost}
+                    onRemovePost={handleRemovePost}
+                    onSharePost={handleOpenShare}
                     pendingInteractions={pendingInteractions}
                   />
                 )}
@@ -1016,8 +1215,10 @@ export default function App() {
             {isDesktop && (
               <DesktopWidgets
                 suggestedUsers={dynamicallySuggestedCreators}
+                trendingTopics={trendingTopics}
                 onToggleFollow={handleToggleFollow}
                 onOpenUserProfile={handleOpenProfile}
+                onSelectTrendingTopic={setSelectedTagFilter}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
               />
@@ -1026,10 +1227,27 @@ export default function App() {
 
           {/* Modals */}
           <CreatePostModal
+            key={`${isCreateModalOpen ? editingPost?.id ?? 'new' : 'closed'}`}
             visible={isCreateModalOpen}
             currentUser={currentUser}
-            onClose={() => setIsCreateModalOpen(false)}
-            onSubmitPost={handleCreatePost}
+            initialPost={editingPost}
+            onClose={() => {
+              setIsCreateModalOpen(false);
+              setEditingPost(null);
+            }}
+            onSubmitPost={editingPost ? handleUpdatePost : handleCreatePost}
+          />
+
+          <SharePostModal
+            key={`${sharingPost?.id || 'closed'}:${shareDestination}`}
+            visible={!!sharingPost}
+            destination={shareDestination}
+            post={sharingPost}
+            currentUser={currentUser}
+            onClose={() => setSharingPost(null)}
+            onShareToWall={handleShareToWall}
+            onShareToGroup={handleShareToGroup}
+            onSendEmail={handleShareByEmail}
           />
 
           <CommentsModal

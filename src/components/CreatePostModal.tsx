@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
-import { AuthUser } from '../types';
+import { AuthUser, Post } from '../types';
 import {
   takePhotoWithCamera,
   pickImageFromGallery,
@@ -28,6 +28,7 @@ export interface NewPostData {
   hashtags: string[];
   mediaType?: 'image' | 'video' | 'none';
   mediaUri?: string;
+  existingMediaUrl?: string | null;
   mediaFileName?: string;
   mediaMimeType?: string;
   linkUrl?: string;
@@ -37,6 +38,7 @@ export interface NewPostData {
 interface CreatePostModalProps {
   visible: boolean;
   currentUser?: AuthUser | null;
+  initialPost?: Post | null;
   onClose: () => void;
   onSubmitPost: (data: NewPostData) => Promise<void>;
 }
@@ -46,16 +48,22 @@ const POPULAR_TAGS = ['#StreetCulture', '#MzansiTalent', '#TownshipVibes', '#Sou
 export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   visible,
   currentUser,
+  initialPost,
   onClose,
   onSubmitPost,
 }) => {
-  const [content, setContent] = useState('');
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [content, setContent] = useState(initialPost?.content || '');
+  const [selectedTags, setSelectedTags] = useState<string[]>(initialPost?.hashtags || []);
   const [customTagInput, setCustomTagInput] = useState('');
 
   // Media attachments
   const [mediaUri, setMediaUri] = useState<string | null>(null);
-  const [mediaType, setMediaType] = useState<'image' | 'video' | 'none'>('none');
+  const [mediaType, setMediaType] = useState<'image' | 'video' | 'none'>(
+    initialPost?.mediaType || 'none'
+  );
+  const [existingMediaUrl, setExistingMediaUrl] = useState<string | null>(
+    initialPost?.mediaUrl || null
+  );
   const [mediaFileName, setMediaFileName] = useState<string>();
   const [mediaMimeType, setMediaMimeType] = useState<string>();
   const [mediaFileSize, setMediaFileSize] = useState<number>();
@@ -63,9 +71,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   const [publishError, setPublishError] = useState('');
 
   // Link attachment
-  const [isAddingLink, setIsAddingLink] = useState(false);
-  const [linkUrl, setLinkUrl] = useState('');
-  const [linkTitle, setLinkTitle] = useState('');
+  const [isAddingLink, setIsAddingLink] = useState(!!initialPost?.linkUrl);
+  const [linkUrl, setLinkUrl] = useState(initialPost?.linkUrl || '');
+  const [linkTitle, setLinkTitle] = useState(initialPost?.linkTitle || '');
 
   const toggleTag = (tag: string) => {
     if (selectedTags.includes(tag)) {
@@ -90,6 +98,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     const res = await takePhotoWithCamera();
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
+      setExistingMediaUrl(null);
       setMediaType('image');
       setMediaFileName(res.fileName || undefined);
       setMediaMimeType(res.mimeType);
@@ -101,6 +110,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     const res = await pickImageFromGallery(false);
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
+      setExistingMediaUrl(null);
       setMediaType('image');
       setMediaFileName(res.fileName || undefined);
       setMediaMimeType(res.mimeType);
@@ -113,6 +123,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     const res = await recordVideoWithCamera();
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
+      setExistingMediaUrl(null);
       setMediaType('video');
       setMediaFileName(res.fileName || undefined);
       setMediaMimeType(res.mimeType);
@@ -124,6 +135,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     const res = await pickVideoFromGallery();
     if (!res.cancelled && res.uri) {
       setMediaUri(res.uri);
+      setExistingMediaUrl(null);
       setMediaType('video');
       setMediaFileName(res.fileName || undefined);
       setMediaMimeType(res.mimeType);
@@ -133,6 +145,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
   const handleRemoveMedia = () => {
     setMediaUri(null);
+    setExistingMediaUrl(null);
     setMediaType('none');
     setMediaFileName(undefined);
     setMediaMimeType(undefined);
@@ -147,7 +160,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
   // Form can be submitted if there is at least text, media, or a valid link
   const hasContent = content.trim().length > 0;
-  const hasMedia = !!mediaUri && mediaType !== 'none';
+  const hasMedia = !!(mediaUri || existingMediaUrl) && mediaType !== 'none';
+  const previewMediaUri = mediaUri || existingMediaUrl;
   const hasLink = linkUrl.trim().length > 0;
   const canPublish = hasContent || hasMedia || hasLink;
 
@@ -174,6 +188,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         hashtags: selectedTags,
         mediaType: hasMedia ? mediaType : 'none',
         mediaUri: hasMedia && mediaUri ? mediaUri : undefined,
+        existingMediaUrl: hasMedia && !mediaUri ? existingMediaUrl : null,
         mediaFileName,
         mediaMimeType,
         linkUrl: formattedLink || undefined,
@@ -183,6 +198,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       setContent('');
       setSelectedTags([]);
       setMediaUri(null);
+      setExistingMediaUrl(null);
       setMediaType('none');
       setMediaFileName(undefined);
       setMediaMimeType(undefined);
@@ -217,7 +233,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
               <Ionicons name="close" size={24} color={Colors.textSecondary} />
             </TouchableOpacity>
-            <Text style={styles.modalTitle}>Create Post</Text>
+            <Text style={styles.modalTitle}>{initialPost ? 'Edit Post' : 'Create Post'}</Text>
             <TouchableOpacity
               onPress={handlePost}
               disabled={!canPublish || isPublishing}
@@ -226,7 +242,11 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 (!canPublish || isPublishing) && styles.publishBtnDisabled,
               ]}
             >
-              <Text style={styles.publishBtnText}>{isPublishing ? 'Publishing...' : 'Publish'}</Text>
+              <Text style={styles.publishBtnText}>
+                {isPublishing
+                  ? initialPost ? 'Saving...' : 'Publishing...'
+                  : initialPost ? 'Save Changes' : 'Publish'}
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -270,12 +290,12 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             />
 
             {/* Media Preview (if attached) */}
-            {!!(hasMedia && mediaUri) && (
+            {!!(hasMedia && previewMediaUri) && (
               <View style={styles.mediaPreviewCard}>
                 {mediaType === 'image' ? (
-                  <Image source={{ uri: mediaUri }} style={styles.previewImage} resizeMode="cover" />
+                  <Image source={{ uri: previewMediaUri }} style={styles.previewImage} resizeMode="cover" />
                 ) : (
-                  <VideoAttachment uri={mediaUri} style={styles.previewImage} />
+                  <VideoAttachment uri={previewMediaUri} style={styles.previewImage} />
                 )}
                 <TouchableOpacity
                   style={styles.removeMediaBtn}

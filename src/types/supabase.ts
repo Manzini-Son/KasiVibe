@@ -189,6 +189,30 @@ export type Database = {
           },
         ]
       }
+      group_post_shares: {
+        Row: {
+          created_at: string
+          group_id: string
+          id: string
+          post_id: string
+          shared_by: string
+        }
+        Insert: {
+          created_at?: string
+          group_id: string
+          id?: string
+          post_id: string
+          shared_by: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string
+          id?: string
+          post_id?: string
+          shared_by?: string
+        }
+        Relationships: []
+      }
       post_reactions: {
         Row: {
           created_at: string
@@ -258,6 +282,27 @@ export type Database = {
           },
         ]
       }
+      post_email_shares: {
+        Row: {
+          created_at: string
+          id: string
+          post_id: string
+          shared_by: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          post_id: string
+          shared_by: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          post_id?: string
+          shared_by?: string
+        }
+        Relationships: []
+      }
       posts: {
         Row: {
           author_id: string
@@ -273,6 +318,7 @@ export type Database = {
           media_url: string | null
           shares_count: number
           sharp_count: number
+          shared_post_id: string | null
           views_count: number
         }
         Insert: {
@@ -289,6 +335,7 @@ export type Database = {
           media_url?: string | null
           shares_count?: number
           sharp_count?: number
+          shared_post_id?: string | null
           views_count?: number
         }
         Update: {
@@ -305,6 +352,7 @@ export type Database = {
           media_url?: string | null
           shares_count?: number
           sharp_count?: number
+          shared_post_id?: string | null
           views_count?: number
         }
         Relationships: [
@@ -315,7 +363,53 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "posts_shared_post_id_fkey"
+            columns: ["shared_post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      share_group_members: {
+        Row: {
+          created_at: string
+          group_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          group_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      share_groups: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -371,6 +465,16 @@ export type Database = {
         Returns: {
           recorded: boolean
           views_count: number
+        }[]
+      }
+      create_share_group: {
+        Args: {
+          group_name: string
+        }
+        Returns: {
+          created_by: string
+          id: string
+          name: string
         }[]
       }
     }

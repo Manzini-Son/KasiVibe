@@ -6,7 +6,10 @@ import {
   Comment,
   ConversationMessage,
   DirectMessage,
+  GroupSharePreview,
   Post,
+  ShareGroup,
+  SharedPost,
   UserProfile,
 } from '../types';
 import { formatTimeAgo } from '../utils/timeAgo';
@@ -53,6 +56,7 @@ export interface NewPost {
   hashtags: string[];
   mediaType?: 'image' | 'video' | 'none';
   mediaUri?: string;
+  existingMediaUrl?: string | null;
   mediaFileName?: string;
   mediaMimeType?: string;
   linkUrl?: string;
@@ -87,6 +91,7 @@ interface PostRow {
   sharp_count: number;
   boza_count: number;
   comments_count: number;
+  shared_post_id: string | null;
   created_at: string;
 }
 
@@ -317,7 +322,8 @@ function toPost(
   row: PostRow,
   author: UserProfile,
   reactions: ReadonlySet<'sharp' | 'boza'> = new Set(),
-  viewedPostIds: ReadonlySet<string> = new Set()
+  viewedPostIds: ReadonlySet<string> = new Set(),
+  sharedPost?: SharedPost
 ): Post {
   return {
     id: row.id,
@@ -344,7 +350,23 @@ function toPost(
     isSharped: reactions.has('sharp'),
     isBozaed: reactions.has('boza'),
     isFollowingAuthor: !!author.isFollowing,
+    sharedPost,
     comments: [],
+  };
+}
+
+function toSharedPost(row: PostRow, author: UserProfile): SharedPost {
+  return {
+    id: row.id,
+    authorName: author.displayName,
+    authorHandle: author.handle,
+    authorAvatar: author.avatarUrl,
+    content: row.content,
+    hashtags: row.hashtags || [],
+    mediaType: row.media_type,
+    mediaUrl: row.media_url || undefined,
+    linkUrl: row.link_url || undefined,
+    linkTitle: row.link_title || undefined,
   };
 }
 
@@ -388,11 +410,34 @@ export async function loadPosts(
   }
 
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const sharedPostIds = [...new Set(
+    rows.flatMap((row) => row.shared_post_id ? [row.shared_post_id] : [])
+  )];
+  const sharedPostsById = new Map<string, SharedPost>();
+  if (sharedPostIds.length > 0) {
+    const { data: sharedRows, error: sharedError } = await getClient()
+      .from('posts')
+      .select('*')
+      .in('id', sharedPostIds);
+    throwIfError(sharedError);
+    for (const sharedRow of (sharedRows || []) as PostRow[]) {
+      const author = profileById.get(sharedRow.author_id);
+      if (author) sharedPostsById.set(sharedRow.id, toSharedPost(sharedRow, author));
+    }
+  }
   return rows
     .flatMap((row) => {
       const author = profileById.get(row.author_id);
       return author
-        ? [toPost(row, author, reactionsByPost.get(row.id), viewedPostIds)]
+        ? [
+            toPost(
+              row,
+              author,
+              reactionsByPost.get(row.id),
+              viewedPostIds,
+              row.shared_post_id ? sharedPostsById.get(row.shared_post_id) : undefined
+            ),
+          ]
         : [];
     });
 }
@@ -405,6 +450,215 @@ export async function recordPostView(postId: string): Promise<{ recorded: boolea
   const result = (data || [])[0] as { recorded: boolean; views_count: number } | undefined;
   if (!result) throw new Error('Could not confirm the post view.');
   return { recorded: result.recorded, viewsCount: result.views_count };
+}
+
+export async function loadPostViewState(
+  postId: string,
+  viewerId: string
+): Promise<{ hasViewed: boolean; viewsCount: number }> {
+  const [postResult, viewResult] = await Promise.all([
+    getClient().from('posts').select('views_count').eq('id', postId).maybeSingle(),
+    getClient()
+      .from('post_views')
+      .select('post_id')
+      .eq('post_id', postId)
+      .eq('viewer_id', viewerId)
+      .maybeSingle(),
+  ]);
+  throwIfError(postResult.error);
+  throwIfError(viewResult.error);
+  if (!postResult.data) throw new Error('Post not found while refreshing its view count.');
+  return {
+    hasViewed: !!viewResult.data,
+    viewsCount: postResult.data.views_count,
+  };
+}
+
+export async function createWallPostShare(user: AuthUser, post: Post): Promise<Post> {
+  const sharedPost = post.sharedPost || toSharedPost(
+    {
+      id: post.id,
+      author_id: post.authorId,
+      content: post.content,
+      hashtags: post.hashtags,
+      media_type: post.mediaType || 'none',
+      media_url: post.mediaUrl || null,
+      link_url: post.linkUrl || null,
+      link_title: post.linkTitle || null,
+      views_count: Number.parseInt(post.viewsCount, 10) || 0,
+      shares_count: Number.parseInt(post.sharesCount, 10) || 0,
+      sharp_count: post.sharpCount,
+      boza_count: post.bozaCount,
+      comments_count: post.commentsCount,
+      shared_post_id: null,
+      created_at: post.createdAt,
+    },
+    {
+      id: post.authorId,
+      handle: post.authorHandle,
+      displayName: post.authorName,
+      avatarUrl: post.authorAvatar,
+      bio: '',
+      kasi: post.authorKasi || '',
+      country: post.authorCountry || '',
+      followersCount: 0,
+      followingCount: 0,
+      postsCount: 0,
+      joinedDate: '',
+    }
+  );
+  const { data, error } = await getClient()
+    .from('posts')
+    .insert({
+      author_id: user.id,
+      content: '',
+      hashtags: [],
+      media_type: 'none',
+      shared_post_id: sharedPost.id,
+    })
+    .select('*')
+    .single();
+  throwIfError(error);
+  return {
+    ...toPost(data as PostRow, {
+      ...user,
+      postsCount: 0,
+      joinedDate: '',
+    }, new Set(), new Set(), sharedPost),
+    comments: [],
+  };
+}
+
+export async function loadShareGroups(userId: string): Promise<ShareGroup[]> {
+  const { data: memberships, error: membershipError } = await getClient()
+    .from('share_group_members')
+    .select('group_id')
+    .eq('user_id', userId);
+  throwIfError(membershipError);
+  const groupIds = ((memberships || []) as { group_id: string }[]).map((row) => row.group_id);
+  if (groupIds.length === 0) return [];
+
+  const { data, error } = await getClient()
+    .from('share_groups')
+    .select('id, name, created_by')
+    .in('id', groupIds)
+    .order('created_at', { ascending: false });
+  throwIfError(error);
+  return ((data || []) as { id: string; name: string; created_by: string }[]).map((group) => ({
+    id: group.id,
+    name: group.name,
+    createdBy: group.created_by,
+  }));
+}
+
+export async function createShareGroup(name: string): Promise<ShareGroup> {
+  const { data, error } = await getClient().rpc('create_share_group', {
+    group_name: name.trim(),
+  });
+  throwIfError(error);
+  const group = (data || [])[0] as
+    | { id: string; name: string; created_by: string }
+    | undefined;
+  if (!group) throw new Error('Could not confirm the new group.');
+  return { id: group.id, name: group.name, createdBy: group.created_by };
+}
+
+export async function addShareGroupMember(groupId: string, handle: string): Promise<void> {
+  const normalizedHandle = sanitizeHandle(handle);
+  if (!normalizedHandle) throw new Error('Enter the member’s handle.');
+  const client = getClient();
+  const { data: profile, error: profileError } = await client
+    .from('profiles')
+    .select('id')
+    .eq('handle', normalizedHandle)
+    .maybeSingle();
+  throwIfError(profileError);
+  if (!profile) throw new Error(`No KasiVibe profile was found for @${normalizedHandle}.`);
+  const { error } = await client
+    .from('share_group_members')
+    .insert({ group_id: groupId, user_id: (profile as { id: string }).id });
+  throwIfError(error);
+}
+
+export async function sharePostToGroup(
+  userId: string,
+  post: Post,
+  groupId: string
+): Promise<void> {
+  const { error } = await getClient().from('group_post_shares').insert({
+    group_id: groupId,
+    post_id: post.sharedPost?.id || post.id,
+    shared_by: userId,
+  });
+  throwIfError(error);
+}
+
+export async function loadGroupShares(groupId: string): Promise<GroupSharePreview[]> {
+  const { data: shares, error: sharesError } = await getClient()
+    .from('group_post_shares')
+    .select('id, post_id, created_at')
+    .eq('group_id', groupId)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  throwIfError(sharesError);
+  const rows = (shares || []) as { id: string; post_id: string; created_at: string }[];
+  if (rows.length === 0) return [];
+
+  const { data: postsData, error: postsError } = await getClient()
+    .from('posts')
+    .select('id, author_id, content, media_type, media_url, link_url')
+    .in('id', rows.map((row) => row.post_id));
+  throwIfError(postsError);
+  const postsById = new Map(
+    ((postsData || []) as {
+      id: string;
+      author_id: string;
+      content: string;
+      media_type: 'image' | 'video' | 'none';
+      media_url: string | null;
+      link_url: string | null;
+    }[])
+      .map((post) => [post.id, post])
+  );
+  const authorIds = [...new Set(
+    [...postsById.values()].map((post) => post.author_id)
+  )];
+  if (authorIds.length === 0) return [];
+  const { data: profiles, error: profilesError } = await getClient()
+    .from('profiles')
+    .select('id, handle')
+    .in('id', authorIds);
+  throwIfError(profilesError);
+  const handlesById = new Map(
+    ((profiles || []) as { id: string; handle: string }[]).map((profile) => [
+      profile.id,
+      profile.handle,
+    ])
+  );
+  return rows.flatMap((share) => {
+    const post = postsById.get(share.post_id);
+    const authorHandle = post ? handlesById.get(post.author_id) : undefined;
+    return post && authorHandle
+      ? [{
+          id: share.id,
+          postId: post.id,
+          authorHandle,
+          content: post.content,
+          mediaType: post.media_type,
+          mediaUrl: post.media_url || undefined,
+          linkUrl: post.link_url || undefined,
+          createdAt: share.created_at,
+        }]
+      : [];
+  });
+}
+
+export async function recordEmailPostShare(userId: string, post: Post): Promise<void> {
+  const { error } = await getClient().from('post_email_shares').insert({
+    post_id: post.sharedPost?.id || post.id,
+    shared_by: userId,
+  });
+  throwIfError(error);
 }
 
 export async function loadPostComments(
@@ -811,6 +1065,16 @@ async function uploadMedia(
   return getClient().storage.from(bucket).getPublicUrl(data.path).data.publicUrl;
 }
 
+async function removeUploadedPostMedia(mediaUrl: string): Promise<void> {
+  const marker = '/post-media/';
+  const markerIndex = mediaUrl.indexOf(marker);
+  if (markerIndex < 0) return;
+
+  const filePath = decodeURIComponent(mediaUrl.slice(markerIndex + marker.length));
+  const { error } = await getClient().storage.from('post-media').remove([filePath]);
+  throwIfError(error);
+}
+
 export async function updateProfile(
   user: AuthUser,
   changes: {
@@ -876,15 +1140,14 @@ export async function createPost(user: AuthUser, post: NewPost): Promise<Post> {
 
   if (error) {
     if (mediaUrl) {
-      const filePath = mediaUrl.split('/post-media/')[1];
-      if (filePath) {
-        const { error: cleanupError } = await getClient()
-          .storage
-          .from('post-media')
-          .remove([decodeURIComponent(filePath)]);
-        if (cleanupError) {
-          throw new Error(`${error.message}. Uploaded media cleanup also failed: ${cleanupError.message}`);
-        }
+      try {
+        await removeUploadedPostMedia(mediaUrl);
+      } catch (cleanupError) {
+        throw new Error(
+          `${error.message}. Uploaded media cleanup also failed: ${
+            cleanupError instanceof Error ? cleanupError.message : 'Unknown cleanup error'
+          }`
+        );
       }
     }
     throw new Error(`Could not publish the post: ${error.message}`);
@@ -896,4 +1159,65 @@ export async function createPost(user: AuthUser, post: NewPost): Promise<Post> {
     postsCount: 0,
     joinedDate: new Date().toLocaleDateString(),
   });
+}
+
+export async function updatePost(user: AuthUser, postId: string, post: NewPost): Promise<Post> {
+  const uploadedMediaUrl = post.mediaUri
+    ? await uploadMedia(
+        'post-media',
+        user.id,
+        post.mediaUri,
+        post.mediaFileName,
+        post.mediaMimeType
+      )
+    : null;
+  const mediaUrl = uploadedMediaUrl || post.existingMediaUrl || null;
+
+  try {
+    const { data, error } = await getClient()
+      .from('posts')
+      .update({
+        content: post.content,
+        hashtags: post.hashtags,
+        media_type: mediaUrl ? post.mediaType || 'none' : 'none',
+        media_url: mediaUrl,
+        link_url: post.linkUrl || null,
+        link_title: post.linkTitle || null,
+      })
+      .eq('id', postId)
+      .eq('author_id', user.id)
+      .select('*')
+      .single();
+    throwIfError(error);
+
+    return toPost(data as PostRow, {
+      ...user,
+      postsCount: 0,
+      joinedDate: new Date().toLocaleDateString(),
+    });
+  } catch (error) {
+    if (uploadedMediaUrl) {
+      try {
+        await removeUploadedPostMedia(uploadedMediaUrl);
+      } catch (cleanupError) {
+        throw new Error(
+          `${error instanceof Error ? error.message : 'Could not update the post'}. Uploaded media cleanup also failed: ${
+            cleanupError instanceof Error ? cleanupError.message : 'Unknown cleanup error'
+          }`
+        );
+      }
+    }
+    throw error;
+  }
+}
+
+export async function deletePost(userId: string, postId: string): Promise<void> {
+  const { error } = await getClient()
+    .from('posts')
+    .delete()
+    .eq('id', postId)
+    .eq('author_id', userId)
+    .select('id')
+    .single();
+  throwIfError(error);
 }

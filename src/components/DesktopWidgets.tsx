@@ -1,23 +1,32 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { UserProfile } from '../types';
 import { MlandeleButton } from './MlandeleButton';
 import { SearchBar } from './SearchBar';
 
+interface TrendingTopic {
+  tag: string;
+  postCount: number;
+}
+
 interface DesktopWidgetsProps {
   suggestedUsers: UserProfile[];
+  trendingTopics: TrendingTopic[];
   onToggleFollow: (userId: string) => void;
   onOpenUserProfile: (user: UserProfile) => void;
+  onSelectTrendingTopic: (tag: string) => void;
   searchQuery?: string;
   onSearchChange: (query: string) => void;
 }
 
 export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
   suggestedUsers,
+  trendingTopics,
   onToggleFollow,
   onOpenUserProfile,
+  onSelectTrendingTopic,
   searchQuery = '',
   onSearchChange,
 }) => {
@@ -37,39 +46,88 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
           <Text style={styles.cardSubtitle}>Top community engagement</Text>
         </View>
 
-        <View style={styles.creatorList}>
-          {suggestedUsers.length === 0 ? (
+        <FlatList
+          style={styles.scrollList}
+          contentContainerStyle={styles.creatorList}
+          data={suggestedUsers}
+          keyExtractor={(creator) => creator.id}
+          showsVerticalScrollIndicator
+          persistentScrollbar
+          ListEmptyComponent={
             <View style={styles.emptyCreators}>
               <Text style={styles.emptyCreatorsText}>All available profiles followed!</Text>
             </View>
-          ) : (
-            suggestedUsers.map((creator) => (
-              <View key={creator.id} style={styles.creatorRow}>
-                <TouchableOpacity
-                  style={styles.creatorInfo}
-                  onPress={() => onOpenUserProfile(creator)}
-                  activeOpacity={0.8}
-                >
-                  <Image source={{ uri: creator.avatarUrl }} style={styles.creatorAvatar} />
-                  <View style={styles.creatorText}>
-                    <Text style={styles.creatorName} numberOfLines={1}>
-                      {creator.displayName}
-                    </Text>
-                    <Text style={styles.creatorKasi} numberOfLines={1}>
-                      📍 {creator.kasi} • {creator.followersCount.toLocaleString()} followers
-                    </Text>
-                  </View>
-                </TouchableOpacity>
+          }
+          renderItem={({ item: creator }) => (
+            <View style={styles.creatorRow}>
+              <TouchableOpacity
+                style={styles.creatorInfo}
+                onPress={() => onOpenUserProfile(creator)}
+                activeOpacity={0.8}
+              >
+                <Image source={{ uri: creator.avatarUrl }} style={styles.creatorAvatar} />
+                <View style={styles.creatorText}>
+                  <Text style={styles.creatorName} numberOfLines={1}>
+                    {creator.displayName}
+                  </Text>
+                  <Text style={styles.creatorKasi} numberOfLines={1}>
+                    📍 {creator.kasi} • {creator.followersCount.toLocaleString()} followers
+                  </Text>
+                </View>
+              </TouchableOpacity>
 
-                <MlandeleButton
-                  isFollowing={!!creator.isFollowing}
-                  onToggle={() => onToggleFollow(creator.id)}
-                  size="sm"
-                />
-              </View>
-            ))
+              <MlandeleButton
+                isFollowing={!!creator.isFollowing}
+                onToggle={() => onToggleFollow(creator.id)}
+                size="sm"
+              />
+            </View>
           )}
+        />
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <View style={styles.trendingTitleRow}>
+            <Ionicons name="trending-up" size={17} color={Colors.cyanPrimary} />
+            <Text style={styles.cardTitle}>Trending</Text>
+          </View>
+          <Text style={styles.cardSubtitle}>Top Trending Topics</Text>
         </View>
+
+        <FlatList
+          style={styles.scrollList}
+          contentContainerStyle={styles.topicList}
+          data={trendingTopics}
+          keyExtractor={(topic) => topic.tag}
+          showsVerticalScrollIndicator
+          persistentScrollbar
+          ListEmptyComponent={
+            <View style={styles.emptyCreators}>
+              <Text style={styles.emptyCreatorsText}>No trending topics yet.</Text>
+            </View>
+          }
+          renderItem={({ item: topic, index }) => (
+            <TouchableOpacity
+              style={styles.topicRow}
+              onPress={() => onSelectTrendingTopic(topic.tag)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter by ${topic.tag} trending topic`}
+            >
+              <Text style={styles.topicRank}>{index + 1}</Text>
+              <View style={styles.topicText}>
+                <Text style={styles.topicName} numberOfLines={1}>
+                  {topic.tag.startsWith('#') ? topic.tag : `#${topic.tag}`}
+                </Text>
+                <Text style={styles.topicPostCount}>
+                  {topic.postCount} {topic.postCount === 1 ? 'post' : 'posts'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        />
       </View>
 
       {/* Security & Platform Reassurance Box */}
@@ -101,15 +159,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#12151D',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#222837',
+    borderColor: 'rgba(0, 229, 255, 0.28)',
     padding: 16,
+    height: 280,
     marginBottom: 20,
   },
   cardHeader: {
-    marginBottom: 14,
+    marginBottom: 12,
   },
   cardTitle: {
-    color: '#FFFFFF',
+    color: Colors.cyanPrimary,
     fontSize: 15,
     fontWeight: '800',
   },
@@ -118,8 +177,13 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 2,
   },
+  scrollList: {
+    flex: 1,
+    minHeight: 0,
+  },
   creatorList: {
     gap: 12,
+    paddingBottom: 2,
   },
   emptyCreators: {
     paddingVertical: 12,
@@ -160,6 +224,44 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: 11,
     marginTop: 1,
+  },
+  trendingTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  topicList: {
+    gap: 10,
+    paddingBottom: 2,
+  },
+  topicRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 229, 255, 0.045)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 10,
+  },
+  topicRank: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+    width: 16,
+    textAlign: 'center',
+  },
+  topicText: {
+    flex: 1,
+  },
+  topicName: {
+    color: Colors.cyanPrimary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  topicPostCount: {
+    color: Colors.textSecondary,
+    fontSize: 10,
+    marginTop: 2,
   },
   securityBox: {
     flexDirection: 'row',
