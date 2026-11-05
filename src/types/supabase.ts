@@ -147,6 +147,52 @@ export type Database = {
           },
         ]
       }
+      group_post_shares: {
+        Row: {
+          created_at: string
+          group_id: string
+          id: string
+          post_id: string
+          shared_by: string
+        }
+        Insert: {
+          created_at?: string
+          group_id: string
+          id?: string
+          post_id: string
+          shared_by: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string
+          id?: string
+          post_id?: string
+          shared_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_post_shares_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "share_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_post_shares_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_post_shares_shared_by_fkey"
+            columns: ["shared_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       post_comments: {
         Row: {
           author_id: string
@@ -189,29 +235,41 @@ export type Database = {
           },
         ]
       }
-      group_post_shares: {
+      post_email_shares: {
         Row: {
           created_at: string
-          group_id: string
           id: string
           post_id: string
           shared_by: string
         }
         Insert: {
           created_at?: string
-          group_id: string
           id?: string
           post_id: string
           shared_by: string
         }
         Update: {
           created_at?: string
-          group_id?: string
           id?: string
           post_id?: string
           shared_by?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "post_email_shares_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_email_shares_shared_by_fkey"
+            columns: ["shared_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       post_reactions: {
         Row: {
@@ -282,27 +340,6 @@ export type Database = {
           },
         ]
       }
-      post_email_shares: {
-        Row: {
-          created_at: string
-          id: string
-          post_id: string
-          shared_by: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          post_id: string
-          shared_by: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          post_id?: string
-          shared_by?: string
-        }
-        Relationships: []
-      }
       posts: {
         Row: {
           author_id: string
@@ -316,9 +353,9 @@ export type Database = {
           link_url: string | null
           media_type: string
           media_url: string | null
+          shared_post_id: string | null
           shares_count: number
           sharp_count: number
-          shared_post_id: string | null
           views_count: number
         }
         Insert: {
@@ -333,9 +370,9 @@ export type Database = {
           link_url?: string | null
           media_type?: string
           media_url?: string | null
+          shared_post_id?: string | null
           shares_count?: number
           sharp_count?: number
-          shared_post_id?: string | null
           views_count?: number
         }
         Update: {
@@ -350,9 +387,9 @@ export type Database = {
           link_url?: string | null
           media_type?: string
           media_url?: string | null
+          shared_post_id?: string | null
           shares_count?: number
           sharp_count?: number
-          shared_post_id?: string | null
           views_count?: number
         }
         Relationships: [
@@ -371,45 +408,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      share_group_members: {
-        Row: {
-          created_at: string
-          group_id: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string
-          group_id: string
-          user_id: string
-        }
-        Update: {
-          created_at?: string
-          group_id?: string
-          user_id?: string
-        }
-        Relationships: []
-      }
-      share_groups: {
-        Row: {
-          created_at: string
-          created_by: string
-          id: string
-          name: string
-        }
-        Insert: {
-          created_at?: string
-          created_by: string
-          id?: string
-          name: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string
-          id?: string
-          name?: string
-        }
-        Relationships: []
       }
       profiles: {
         Row: {
@@ -453,28 +451,90 @@ export type Database = {
         }
         Relationships: []
       }
+      share_group_members: {
+        Row: {
+          created_at: string
+          group_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          group_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "share_group_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "share_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "share_group_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      share_groups: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "share_groups_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      record_post_view: {
-        Args: {
-          target_post_id: string
-        }
-        Returns: {
-          recorded: boolean
-          views_count: number
-        }[]
-      }
       create_share_group: {
-        Args: {
-          group_name: string
-        }
+        Args: { group_name: string }
         Returns: {
           created_by: string
           id: string
           name: string
+        }[]
+      }
+      is_share_group_member: {
+        Args: { target_group_id: string; target_user_id: string }
+        Returns: boolean
+      }
+      record_post_view: {
+        Args: { target_post_id: string }
+        Returns: {
+          recorded: boolean
+          views_count: number
         }[]
       }
     }
