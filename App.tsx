@@ -593,7 +593,7 @@ export default function App() {
   const handleShareByEmail = async (post: Post, recipient: string) => {
     if (!currentUser) throw new Error('Sign in before sharing a post.');
     const originalPost = post.sharedPost;
-    const postUrl = `https://kasivibe.com/post/${originalPost?.id || post.id}`;
+    const postUrl = `https://www.kasivibe.co.za/post/${originalPost?.id || post.id}`;
     const authorHandle = originalPost?.authorHandle || post.authorHandle;
     const body = [
       `Check out @${authorHandle}'s post on KasiVibe:`,
