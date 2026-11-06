@@ -70,3 +70,16 @@ Web builds can be exported with:
 ```bash
 npm run build
 ```
+
+### Apache/shared hosting deployment
+
+The export is written to `dist/`. After building, upload the **contents** of
+`dist/` (including hidden files such as `.htaccess`) into the domain's document
+root, commonly `public_html/`. Do not upload the repository root or place the
+`dist/` directory itself inside the document root. The Apache rules in
+`public/.htaccess` disable directory listings and route app paths to
+`index.html`; Expo copies this file into each web export.
+
+If the domain is intended to use Vercel instead, connect the domain to the
+Vercel project configured by `vercel.json` rather than pointing it at an
+Apache document root.
