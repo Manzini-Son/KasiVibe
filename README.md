@@ -80,6 +80,11 @@ root, commonly `public_html/`. Do not upload the repository root or place the
 `public/.htaccess` disable directory listings and route app paths to
 `index.html`; Expo copies this file into each web export.
 
+If the domain shows an `Index of /` page, the web server is responding but the
+app's exported files are not in the document root it is serving. Build the web
+export, then upload its contents there and confirm that `index.html` and the
+hidden `.htaccess` file are present directly in that directory.
+
 If the domain is intended to use Vercel instead, connect the domain to the
 Vercel project configured by `vercel.json` rather than pointing it at an
 Apache document root.
