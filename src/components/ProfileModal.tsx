@@ -36,6 +36,7 @@ interface ProfileModalProps {
   }) => void | Promise<void>;
   onUpdateBio?: (newBio: string, newKasi: string) => void;
   onSignOut?: () => void;
+  onOpenAbout?: () => void;
 }
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({
@@ -48,6 +49,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onUpdateProfile,
   onUpdateBio,
   onSignOut,
+  onOpenAbout,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [bioInput, setBioInput] = useState(user?.bio || '');
@@ -143,6 +145,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             persistentScrollbar={true}
             style={styles.scroll}
           >
+            {isCurrentUser && onOpenAbout && (
+              <TouchableOpacity
+                style={styles.aboutLink}
+                onPress={onOpenAbout}
+                accessibilityRole="button"
+              >
+                <Feather name="info" size={16} color={Colors.cyanPrimary} />
+                <Text style={styles.aboutLinkText}>About KasiVibe</Text>
+                <Feather name="chevron-right" size={16} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            )}
             {/* Cover Banner */}
             <View style={styles.coverBanner}>
               <View style={styles.coverGradient} />
@@ -435,6 +448,22 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flex: 1,
+  },
+  aboutLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1E232F',
+    backgroundColor: '#0D0F14',
+  },
+  aboutLinkText: {
+    flex: 1,
+    color: Colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   coverBanner: {
     width: '100%',

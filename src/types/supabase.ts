@@ -39,6 +39,71 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_private_information: {
+        Row: {
+          created_at: string
+          date_of_birth: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          date_of_birth: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          date_of_birth?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      audit_events: {
+        Row: {
+          action: string
+          admin_id: string
+          client_ip: unknown
+          entity_id: string | null
+          entity_table: string | null
+          id: number
+          occurred_at: string
+          reason: string | null
+          session_id: string
+          target_user_id: string
+        }
+        Insert: {
+          action: string
+          admin_id: string
+          client_ip?: unknown
+          entity_id?: string | null
+          entity_table?: string | null
+          id?: never
+          occurred_at?: string
+          reason?: string | null
+          session_id: string
+          target_user_id: string
+        }
+        Update: {
+          action?: string
+          admin_id?: string
+          client_ip?: unknown
+          entity_id?: string | null
+          entity_table?: string | null
+          id?: never
+          occurred_at?: string
+          reason?: string | null
+          session_id?: string
+          target_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_events_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "impersonation_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       comment_likes: {
         Row: {
           comment_id: string
@@ -71,6 +136,81 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      content_report_counts: {
+        Row: {
+          distinct_report_count: number
+          target_id: string
+          target_type: string
+        }
+        Insert: {
+          distinct_report_count: number
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          distinct_report_count?: number
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: []
+      }
+      content_reports: {
+        Row: {
+          category: string
+          created_at: string
+          details: string | null
+          id: string
+          reporter_id: string
+          target_id: string
+          target_type: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          details?: string | null
+          id?: string
+          reporter_id: string
+          target_id: string
+          target_type: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          details?: string | null
+          id?: string
+          reporter_id?: string
+          target_id?: string
+          target_type?: string
+        }
+        Relationships: []
+      }
+      content_review_events: {
+        Row: {
+          distinct_report_count: number
+          id: number
+          reason: string
+          target_id: string
+          target_type: string
+          triggered_at: string
+        }
+        Insert: {
+          distinct_report_count: number
+          id?: never
+          reason: string
+          target_id: string
+          target_type: string
+          triggered_at?: string
+        }
+        Update: {
+          distinct_report_count?: number
+          id?: never
+          reason?: string
+          target_id?: string
+          target_type?: string
+          triggered_at?: string
+        }
+        Relationships: []
       }
       direct_messages: {
         Row: {
@@ -192,6 +332,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      impersonation_sessions: {
+        Row: {
+          admin_id: string
+          ended_at: string | null
+          expires_at: string
+          id: string
+          reason: string
+          started_at: string
+          target_user_id: string
+          token_nonce: string
+        }
+        Insert: {
+          admin_id: string
+          ended_at?: string | null
+          expires_at: string
+          id?: string
+          reason: string
+          started_at?: string
+          target_user_id: string
+          token_nonce?: string
+        }
+        Update: {
+          admin_id?: string
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          reason?: string
+          started_at?: string
+          target_user_id?: string
+          token_nonce?: string
+        }
+        Relationships: []
       }
       post_comments: {
         Row: {
@@ -518,6 +691,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      active_impersonation_session_id: { Args: never; Returns: string }
       create_share_group: {
         Args: { group_name: string }
         Returns: {
@@ -526,6 +700,8 @@ export type Database = {
           name: string
         }[]
       }
+      effective_user_id: { Args: never; Returns: string }
+      is_current_admin: { Args: never; Returns: boolean }
       is_share_group_member: {
         Args: { target_group_id: string; target_user_id: string }
         Returns: boolean
@@ -536,6 +712,16 @@ export type Database = {
           recorded: boolean
           views_count: number
         }[]
+      }
+      request_client_ip: { Args: never; Returns: unknown }
+      request_impersonation_token: { Args: never; Returns: string }
+      start_impersonation: {
+        Args: { reason: string; target_user_id: string }
+        Returns: string
+      }
+      stop_impersonation: {
+        Args: { impersonation_token: string }
+        Returns: undefined
       }
     }
     Enums: {

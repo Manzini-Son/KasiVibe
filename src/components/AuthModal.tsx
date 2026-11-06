@@ -23,6 +23,7 @@ import { RegistrationResult } from '../services/auth';
 interface AuthModalProps {
   visible: boolean;
   onClose: () => void;
+  onOpenTerms: () => void;
   onSuccess: (user: AuthUser) => void;
   onResendConfirmation: (email: string) => Promise<void>;
   onSubmit: (details: {
@@ -33,6 +34,7 @@ interface AuthModalProps {
     displayName: string;
     country: string;
     kasi: string;
+    dateOfBirth: string;
     avatarUri?: string;
     avatarFileName?: string;
     avatarMimeType?: string;
@@ -42,6 +44,7 @@ interface AuthModalProps {
 export const AuthModal: React.FC<AuthModalProps> = ({
   visible,
   onClose,
+  onOpenTerms,
   onSuccess,
   onResendConfirmation,
   onSubmit,
@@ -52,6 +55,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [handle, setHandle] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [selectedCountry, setSelectedCountry] = useState('South Africa');
   const [selectedKasi, setSelectedKasi] = useState('Soweto');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
@@ -118,6 +123,40 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    if (mode === 'SIGN_UP') {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth.trim());
+      if (!match) {
+        setErrorMessage('Enter your date of birth in YYYY-MM-DD format.');
+        return;
+      }
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+      const birthDate = new Date(Date.UTC(year, month - 1, day));
+      if (
+        birthDate.getUTCFullYear() !== year ||
+        birthDate.getUTCMonth() !== month - 1 ||
+        birthDate.getUTCDate() !== day
+      ) {
+        setErrorMessage('Enter a valid date of birth.');
+        return;
+      }
+      const today = new Date();
+      const adultCutoff = new Date(Date.UTC(
+        today.getUTCFullYear() - 18,
+        today.getUTCMonth(),
+        today.getUTCDate()
+      ));
+      if (birthDate > adultCutoff) {
+        setErrorMessage('You must be at least 18 years old to create a KasiVibe account.');
+        return;
+      }
+      if (!acceptedTerms) {
+        setErrorMessage('Please agree to the Terms and Conditions to create an account.');
+        return;
+      }
+    }
+
     setIsLoading(true);
     try {
       const result = await onSubmit({
@@ -128,6 +167,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         displayName: displayName.trim(),
         country: selectedCountry,
         kasi: selectedKasi,
+        dateOfBirth: dateOfBirth.trim(),
         avatarUri: avatarUri || undefined,
         avatarFileName,
         avatarMimeType,
@@ -299,6 +339,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={displayName}
                   onChangeText={setDisplayName}
                 />
+
+                <Text style={styles.label}>Date of Birth (18+ only)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={Colors.textMuted}
+                  value={dateOfBirth}
+                  onChangeText={setDateOfBirth}
+                  keyboardType="numbers-and-punctuation"
+                  maxLength={10}
+                  accessibilityLabel="Date of birth"
+                />
+                <Text style={styles.ageNotice}>
+                  KasiVibe is only for people aged 18 or older. Your date of birth is stored
+                  privately to verify this requirement.
+                </Text>
+
+                <TouchableOpacity
+                  style={styles.termsRow}
+                  onPress={() => setAcceptedTerms((accepted) => !accepted)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: acceptedTerms }}
+                >
+                  <Feather
+                    name={acceptedTerms ? 'check-square' : 'square'}
+                    size={19}
+                    color={acceptedTerms ? Colors.cyanPrimary : Colors.textSecondary}
+                  />
+                  <Text style={styles.termsText}>I agree to the </Text>
+                  <TouchableOpacity onPress={onOpenTerms} accessibilityRole="link">
+                    <Text style={styles.termsLink}>Terms and Conditions</Text>
+                  </TouchableOpacity>
+                </TouchableOpacity>
 
                 {/* Handle / Username */}
                 <Text style={styles.label}>Handle / Username</Text>
@@ -665,6 +738,30 @@ const styles = StyleSheet.create({
     marginTop: 10,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+  ageNotice: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 8,
+  },
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  termsText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  termsLink: {
+    color: Colors.cyanPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
   input: {
     backgroundColor: '#1B1E27',

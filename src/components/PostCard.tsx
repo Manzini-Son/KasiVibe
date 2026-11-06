@@ -13,9 +13,9 @@ import {
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Post } from '../types';
 import { Colors } from '../theme/colors';
-import { MlandeleButton } from './MlandeleButton';
 import { VideoAttachment } from './VideoAttachment';
 import { ShareDestination } from './SharePostModal';
+import { ContentReportTargetType } from '../services/auth';
 
 interface PostCardProps {
   post: Post;
@@ -28,6 +28,9 @@ interface PostCardProps {
   currentUserId?: string;
   onEditPost?: (post: Post) => void;
   onRemovePost?: (post: Post) => void;
+  canImpersonate?: boolean;
+  onImpersonate?: (post: Post) => void;
+  onReport?: (targetType: ContentReportTargetType, targetId: string, label: string) => void;
   onSharePost?: (post: Post, destination: ShareDestination) => void;
   pendingInteractions?: ReadonlySet<string>;
 }
@@ -43,6 +46,9 @@ export const PostCard: React.FC<PostCardProps> = ({
   currentUserId,
   onEditPost,
   onRemovePost,
+  canImpersonate,
+  onImpersonate,
+  onReport,
   onSharePost,
   pendingInteractions,
 }) => {
@@ -123,15 +129,6 @@ export const PostCard: React.FC<PostCardProps> = ({
         </TouchableOpacity>
 
         <View style={styles.headerActions}>
-          {onToggleFollow && (
-            <MlandeleButton
-              isFollowing={!!post.isFollowingAuthor}
-              onToggle={() => onToggleFollow(post.authorHandle)}
-              size="sm"
-              style={styles.mlandeleBtn}
-            />
-          )}
-
           {/* More Options */}
           <TouchableOpacity
             onPress={() => setIsOptionsOpen((open) => !open)}
@@ -178,6 +175,64 @@ export const PostCard: React.FC<PostCardProps> = ({
                 >
                   <Feather name="trash-2" size={16} color="#FF4757" />
                   <Text style={styles.removeOptionText}>Remove</Text>
+                </TouchableOpacity>
+              </>
+            )}
+            {!isOwner && onToggleFollow && (
+              <TouchableOpacity
+                style={styles.optionItem}
+                onPress={() => {
+                  setIsOptionsOpen(false);
+                  onToggleFollow(post.authorHandle);
+                }}
+                accessibilityRole="menuitem"
+              >
+                <Feather
+                  name={post.isFollowingAuthor ? 'user-check' : 'user-plus'}
+                  size={16}
+                  color={Colors.textPrimary}
+                />
+                <Text style={styles.optionText}>
+                  {post.isFollowingAuthor ? 'Unfollow' : 'Follow'} @{post.authorHandle}
+                </Text>
+              </TouchableOpacity>
+            )}
+            {canImpersonate && !isOwner && onImpersonate && (
+              <TouchableOpacity
+                style={styles.optionItem}
+                onPress={() => {
+                  setIsOptionsOpen(false);
+                  onImpersonate(post);
+                }}
+                accessibilityRole="menuitem"
+              >
+                <Feather name="user-check" size={16} color={Colors.textPrimary} />
+                <Text style={styles.optionText}>Impersonate @{post.authorHandle}</Text>
+              </TouchableOpacity>
+            )}
+            {!isOwner && onReport && (
+              <>
+                <TouchableOpacity
+                  style={styles.optionItem}
+                  onPress={() => {
+                    setIsOptionsOpen(false);
+                    onReport('post', post.id, `this post by @${post.authorHandle}`);
+                  }}
+                  accessibilityRole="menuitem"
+                >
+                  <Feather name="flag" size={16} color="#FF6B6B" />
+                  <Text style={styles.removeOptionText}>Report post</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.optionItem}
+                  onPress={() => {
+                    setIsOptionsOpen(false);
+                    onReport('profile', post.authorId, `@${post.authorHandle}'s profile`);
+                  }}
+                  accessibilityRole="menuitem"
+                >
+                  <Feather name="user-x" size={16} color="#FF6B6B" />
+                  <Text style={styles.removeOptionText}>Report profile</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -495,9 +550,6 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  mlandeleBtn: {
-    marginRight: 6,
   },
   moreButton: {
     padding: 4,

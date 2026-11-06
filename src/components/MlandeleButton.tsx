@@ -23,7 +23,7 @@ export const MlandeleButton: React.FC<MlandeleButtonProps> = ({
       onPress={onToggle}
       activeOpacity={0.75}
       accessibilityRole="button"
-      accessibilityLabel={isFollowing ? 'Umlandele (Following)' : 'Mlandele (Follow)'}
+      accessibilityLabel={isFollowing ? 'Following' : 'Follow'}
       style={[
         styles.buttonBase,
         isSm ? styles.buttonSm : styles.buttonMd,
@@ -44,7 +44,7 @@ export const MlandeleButton: React.FC<MlandeleButtonProps> = ({
           isFollowing ? styles.textFollowing : styles.textNotFollowing,
         ]}
       >
-        {isFollowing ? 'Umlandele' : 'Mlandele'}
+        {isFollowing ? 'Following' : 'Follow'}
       </Text>
     </TouchableOpacity>
   );

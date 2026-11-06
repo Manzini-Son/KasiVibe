@@ -33,6 +33,9 @@ export const supabase = isSupabaseConfigured
     })
   : null;
 
+let impersonationToken: string | null = null;
+let impersonationClient: ReturnType<typeof createClient> | null = null;
+
 export interface RegistrationDetails {
   email: string;
   password: string;
@@ -40,10 +43,20 @@ export interface RegistrationDetails {
   displayName: string;
   country: string;
   kasi: string;
+  dateOfBirth: string;
   avatarUri?: string;
   avatarFileName?: string;
   avatarMimeType?: string;
 }
+
+export type ContentReportTargetType = 'post' | 'profile';
+export type ContentReportCategory =
+  | 'bullying'
+  | 'hate_or_discrimination'
+  | 'harassment'
+  | 'impersonation'
+  | 'illicit_activity'
+  | 'other';
 
 export interface RegistrationResult {
   user: AuthUser | null;
@@ -128,6 +141,15 @@ function getClient() {
       'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, then restart the app.'
     );
   }
+  return impersonationClient || supabase;
+}
+
+function getBaseClient() {
+  if (!supabase) {
+    throw new Error(
+      'Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, then restart the app.'
+    );
+  }
   return supabase;
 }
 
@@ -178,11 +200,21 @@ async function getProfileRow(userId: string): Promise<ProfileRow> {
 }
 
 export async function restoreUserProfile(userId: string, email: string): Promise<AuthUser> {
-  return toAuthUser(await getProfileRow(userId), email);
+  const [profile, userResult] = await Promise.all([
+    getProfileRow(userId),
+    getBaseClient().auth.getUser(),
+  ]);
+  throwIfError(userResult.error);
+  return {
+    ...toAuthUser(profile, email),
+    isAdmin:
+      userResult.data.user?.id === userId &&
+      userResult.data.user.app_metadata?.role === 'admin',
+  };
 }
 
 export async function signUp(details: RegistrationDetails): Promise<RegistrationResult> {
-  const client = getClient();
+  const client = getBaseClient();
   const handle = sanitizeHandle(details.handle);
   if (!/^[a-z0-9_]{3,30}$/.test(handle)) {
     throw new Error('Your handle must be 3–30 characters and use only letters, numbers, or underscores.');
@@ -197,6 +229,7 @@ export async function signUp(details: RegistrationDetails): Promise<Registration
         display_name: details.displayName.trim(),
         country: details.country.trim(),
         kasi: details.kasi.trim(),
+        date_of_birth: details.dateOfBirth,
       },
     },
   });
@@ -250,7 +283,7 @@ export async function signUp(details: RegistrationDetails): Promise<Registration
 }
 
 export async function resendSignupConfirmation(email: string): Promise<void> {
-  const { error } = await getClient().auth.resend({
+  const { error } = await getBaseClient().auth.resend({
     type: 'signup',
     email: email.trim(),
   });
@@ -258,7 +291,7 @@ export async function resendSignupConfirmation(email: string): Promise<void> {
 }
 
 export async function signIn(email: string, password: string): Promise<AuthUser> {
-  const { data, error } = await getClient().auth.signInWithPassword({
+  const { data, error } = await getBaseClient().auth.signInWithPassword({
     email: email.trim(),
     password,
   });
@@ -271,13 +304,14 @@ export async function signIn(email: string, password: string): Promise<AuthUser>
 
 export async function signInAsTestUser(): Promise<AuthUser> {
   const handle = `test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const { data, error } = await getClient().auth.signInAnonymously({
+  const { data, error } = await getBaseClient().auth.signInAnonymously({
     options: {
       data: {
         handle,
         display_name: 'KasiVibe Test User',
         country: 'South Africa',
         kasi: 'Soweto',
+        date_of_birth: '2000-01-01',
       },
     },
   });
@@ -289,8 +323,60 @@ export async function signInAsTestUser(): Promise<AuthUser> {
 }
 
 export async function signOut(): Promise<void> {
-  const { error } = await getClient().auth.signOut();
+  if (impersonationToken) await stopImpersonation();
+  const { error } = await getBaseClient().auth.signOut();
   throwIfError(error);
+}
+
+export function clearImpersonationContext(): void {
+  impersonationToken = null;
+  impersonationClient = null;
+}
+
+export async function startImpersonation(targetUserId: string, reason: string): Promise<void> {
+  if (impersonationToken) {
+    throw new Error('Stop the current impersonation session before starting another.');
+  }
+  const baseClient = getBaseClient();
+  const { data, error } = await baseClient.rpc('start_impersonation', {
+    target_user_id: targetUserId,
+    reason: reason.trim(),
+  });
+  throwIfError(error);
+  if (typeof data !== 'string' || !data) {
+    throw new Error('The server did not issue an impersonation session token.');
+  }
+
+  const sessionToken = data;
+  impersonationClient = createClient(supabaseUrl, supabasePublishableKey, {
+    accessToken: async () => {
+      const { data: sessionData, error: sessionError } = await baseClient.auth.getSession();
+      throwIfError(sessionError);
+      if (!sessionData.session) {
+        clearImpersonationContext();
+        throw new Error('Your administrator session ended. Stop impersonation and sign in again.');
+      }
+      return sessionData.session.access_token;
+    },
+    global: {
+      headers: {
+        'X-Client-Info': `KasiVibe/1.0.0; impersonation=${sessionToken}`,
+      },
+    },
+  });
+  impersonationToken = sessionToken;
+}
+
+export async function stopImpersonation(): Promise<void> {
+  if (!impersonationToken) {
+    throw new Error('There is no active impersonation session to stop.');
+  }
+  const { error } = await getBaseClient().rpc('stop_impersonation', {
+    impersonation_token: impersonationToken,
+  });
+  throwIfError(error);
+  impersonationToken = null;
+  impersonationClient = null;
 }
 
 export async function loadProfiles(currentUserId?: string): Promise<UserProfile[]> {
@@ -822,6 +908,26 @@ export async function setFollow(
   }
 }
 
+export async function createContentReport(
+  reporterId: string,
+  targetType: ContentReportTargetType,
+  targetId: string,
+  category: ContentReportCategory,
+  details: string
+): Promise<void> {
+  const { error } = await getClient().from('content_reports').insert({
+    reporter_id: reporterId,
+    target_type: targetType,
+    target_id: targetId,
+    category,
+    details: details.trim() || null,
+  });
+  if (error?.code === '23505') {
+    throw new Error('You have already reported this item.');
+  }
+  throwIfError(error);
+}
+
 function toConversationMessage(
   row: DirectMessageRow,
   sender: UserProfile
@@ -1111,7 +1217,10 @@ export async function updateProfile(
     .select('*')
     .single();
   throwIfError(error);
-  return toAuthUser(data as ProfileRow, user.email);
+  return {
+    ...toAuthUser(data as ProfileRow, user.email),
+    isAdmin: user.isAdmin,
+  };
 }
 
 export async function createPost(user: AuthUser, post: NewPost): Promise<Post> {

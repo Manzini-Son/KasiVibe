@@ -32,6 +32,9 @@ import { ShareDestination, SharePostModal } from './src/components/SharePostModa
 import { MessagesModal } from './src/components/MessagesModal';
 import { AuthModal } from './src/components/AuthModal';
 import { ProfileModal } from './src/components/ProfileModal';
+import { AboutModal } from './src/components/AboutModal';
+import { ImpersonationModal } from './src/components/ImpersonationModal';
+import { ReportModal } from './src/components/ReportModal';
 import { DesktopSidebar } from './src/components/DesktopSidebar';
 import { DesktopWidgets } from './src/components/DesktopWidgets';
 import { PWAInstallButton } from './src/components/PWAInstallButton';
@@ -52,6 +55,9 @@ import {
   loadMessageInbox,
   RegistrationDetails,
   RegistrationResult,
+  ContentReportCategory,
+  ContentReportTargetType,
+  createContentReport,
   recordPostView,
   restoreUserProfile,
   resendSignupConfirmation,
@@ -59,6 +65,9 @@ import {
   signInAsTestUser,
   signUp,
   signOut,
+  clearImpersonationContext,
+  startImpersonation,
+  stopImpersonation,
   setFollow,
   setCommentLike,
   setPostReaction,
@@ -81,6 +90,7 @@ export default function App() {
 
   // App State
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [impersonatingAdmin, setImpersonatingAdmin] = useState<AuthUser | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [allProfiles, setAllProfiles] = useState<UserProfile[]>([]);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
@@ -112,6 +122,13 @@ export default function App() {
   const [commentsError, setCommentsError] = useState('');
   const [viewedProfile, setViewedProfile] = useState<UserProfile | AuthUser | null>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
+  const [impersonationTarget, setImpersonationTarget] = useState<UserProfile | null>(null);
+  const [reportTarget, setReportTarget] = useState<{
+    type: ContentReportTargetType;
+    id: string;
+    label: string;
+  } | null>(null);
   const activeCommentPostId = useRef<string | null>(null);
   const messageViewRequestId = useRef(0);
   const pendingPostViews = useRef(new Set<string>());
@@ -174,7 +191,10 @@ export default function App() {
     const subscription = supabase?.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT' && isMounted) {
         messageViewRequestId.current += 1;
+        clearImpersonationContext();
         setCurrentUser(null);
+        setImpersonatingAdmin(null);
+        setReportTarget(null);
         setPosts((previous) => previous.map((post) => ({ ...post, hasViewed: false })));
         setMessages([]);
         setUnreadCount(0);
@@ -183,6 +203,7 @@ export default function App() {
         setIsMessagesModalOpen(false);
         setViewedProfile(null);
         setIsProfileModalOpen(false);
+        setReportTarget(null);
       }
     }).data.subscription;
 
@@ -667,6 +688,15 @@ export default function App() {
     setIsProfileModalOpen(true);
   };
 
+  const handleOpenAbout = () => {
+    setIsProfileModalOpen(false);
+    setIsAboutModalOpen(true);
+  };
+
+  const handleOpenTerms = () => {
+    setIsAboutModalOpen(true);
+  };
+
   // Open Author Profile from PostCard
   const handleOpenAuthorProfile = (authorHandle: string) => {
     if (currentUser && currentUser.handle === authorHandle) {
@@ -755,6 +785,64 @@ export default function App() {
     setIsCreateModalOpen(true);
   };
 
+  const handleOpenImpersonation = (post: Post) => {
+    if (!currentUser?.isAdmin || impersonatingAdmin || post.authorId === currentUser.id) return;
+    const target = allProfiles.find((profile) => profile.id === post.authorId);
+    if (!target) {
+      Alert.alert('Could not start impersonation', 'The post author profile is not available.');
+      return;
+    }
+    setImpersonationTarget(target);
+  };
+
+  const handleOpenReport = (
+    type: ContentReportTargetType,
+    id: string,
+    label: string
+  ) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (impersonatingAdmin) {
+      Alert.alert('Reporting unavailable', 'Stop impersonation before submitting a report.');
+      return;
+    }
+    setReportTarget({ type, id, label });
+  };
+
+  const handleSubmitReport = async (
+    category: ContentReportCategory,
+    details: string
+  ) => {
+    if (!currentUser || !reportTarget || impersonatingAdmin) {
+      throw new Error('Sign in to your own account before submitting a report.');
+    }
+    await createContentReport(
+      currentUser.id,
+      reportTarget.type,
+      reportTarget.id,
+      category,
+      details
+    );
+    setReportTarget(null);
+    const message = 'Thank you. We will review the report.';
+    if (Platform.OS === 'web') {
+      window.alert(`Report submitted: ${message}`);
+    } else {
+      Alert.alert('Report submitted', message);
+    }
+  };
+
+  const handleRequestStopImpersonation = () => {
+    void handleStopImpersonation().catch((error: unknown) => {
+      Alert.alert(
+        'Could not stop impersonation',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    });
+  };
+
   const handleRemovePost = (post: Post) => {
     if (!currentUser || post.authorId !== currentUser.id) return;
 
@@ -805,6 +893,7 @@ export default function App() {
     try {
       await signOut();
       setCurrentUser(null);
+      setImpersonatingAdmin(null);
       setPosts((previous) => previous.map((post) => ({ ...post, hasViewed: false })));
       setIsProfileModalOpen(false);
     } catch (error) {
@@ -812,6 +901,65 @@ export default function App() {
         'Could not sign out',
         error instanceof Error ? error.message : 'Please try again.'
       );
+    }
+  };
+
+  const handleStartImpersonation = async (reason: string) => {
+    if (!currentUser?.isAdmin || impersonatingAdmin || !impersonationTarget) {
+      throw new Error('An active administrator session and a target profile are required.');
+    }
+
+    const admin = currentUser;
+    const target = impersonationTarget;
+    await startImpersonation(target.id, reason);
+    try {
+      const profiles = await loadProfiles(target.id);
+      const loadedPosts = await loadPosts(profiles, target.id);
+      const targetUser: AuthUser = { ...target, email: '', isAdmin: false };
+      setImpersonatingAdmin(admin);
+      setCurrentUser(targetUser);
+      setAllProfiles(profiles);
+      setPosts(loadedPosts);
+      setViewedProfile(null);
+      setIsProfileModalOpen(false);
+      setFeedError('');
+      setMessages([]);
+      setUnreadCount(0);
+    } catch (error) {
+      try {
+        await stopImpersonation();
+      } catch (stopError) {
+        const targetUser: AuthUser = { ...target, email: '', isAdmin: false };
+        setImpersonatingAdmin(admin);
+        setCurrentUser(targetUser);
+        throw new Error(
+          `Could not load the target account (${error instanceof Error ? error.message : 'unknown error'}), and the session could not be stopped (${stopError instanceof Error ? stopError.message : 'unknown error'}). Use the Stop impersonation control immediately.`
+        );
+      }
+      throw error;
+    }
+  };
+
+  const handleStopImpersonation = async () => {
+    if (!impersonatingAdmin) return;
+    await stopImpersonation();
+    const admin = impersonatingAdmin;
+    setImpersonatingAdmin(null);
+    setCurrentUser(admin);
+    setViewedProfile(null);
+    setMessages([]);
+    setUnreadCount(0);
+    setAllProfiles([]);
+    setPosts([]);
+    try {
+      const profiles = await loadProfiles(admin.id);
+      const loadedPosts = await loadPosts(profiles, admin.id);
+      setAllProfiles(profiles);
+      setPosts(loadedPosts);
+      setFeedError('');
+    } catch (error) {
+      setFeedError(error instanceof Error ? error.message : 'Could not restore the admin feed.');
+      throw error;
     }
   };
 
@@ -1064,12 +1212,33 @@ export default function App() {
                 onOpenCreatePost={handleOpenCreatePost}
                 currentUser={currentUser}
                 onOpenProfile={() => handleOpenProfile()}
+                onOpenAbout={handleOpenAbout}
                 onOpenAuth={() => setIsAuthModalOpen(true)}
               />
             )}
 
             {/* Center Feed Column */}
             <View style={styles.feedColumn}>
+              {impersonatingAdmin && currentUser && (
+                <View style={styles.impersonationBanner}>
+                  <View style={styles.impersonationBannerCopy}>
+                    <Text style={styles.impersonationBannerTitle}>
+                      Impersonating @{currentUser.handle}
+                    </Text>
+                    <Text style={styles.impersonationBannerDescription}>
+                      Admin @{impersonatingAdmin.handle} — actions are audited.
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.stopImpersonationButton}
+                    onPress={handleRequestStopImpersonation}
+                    accessibilityRole="button"
+                    accessibilityLabel="Stop impersonation"
+                  >
+                    <Text style={styles.stopImpersonationText}>Stop</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
               {/* Mobile Top Header */}
               {isMobile && (
                 <Header
@@ -1155,6 +1324,9 @@ export default function App() {
                     onToggleFollow={handleToggleFollow}
                     onOpenAuthorProfile={handleOpenAuthorProfile}
                     currentUserId={currentUser?.id}
+                    canImpersonate={!!currentUser?.isAdmin && !impersonatingAdmin}
+                    onImpersonate={handleOpenImpersonation}
+                    onReport={handleOpenReport}
                     onEditPost={handleEditPost}
                     onRemovePost={handleRemovePost}
                     onSharePost={handleOpenShare}
@@ -1294,6 +1466,7 @@ export default function App() {
           <AuthModal
             visible={isAuthModalOpen}
             onClose={() => setIsAuthModalOpen(false)}
+            onOpenTerms={handleOpenTerms}
             onSuccess={handleAuthSuccess}
             onResendConfirmation={resendSignupConfirmation}
             onSubmit={handleAuthSubmit}
@@ -1308,6 +1481,27 @@ export default function App() {
             onToggleFollow={handleToggleFollow}
             onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}
+            onOpenAbout={handleOpenAbout}
+          />
+
+          <AboutModal
+            visible={isAboutModalOpen}
+            onClose={() => setIsAboutModalOpen(false)}
+          />
+
+          <ImpersonationModal
+            visible={!!impersonationTarget}
+            target={impersonationTarget}
+            onClose={() => setImpersonationTarget(null)}
+            onStart={handleStartImpersonation}
+          />
+
+          <ReportModal
+            visible={!!reportTarget}
+            targetType={reportTarget?.type || null}
+            targetLabel={reportTarget?.label || ''}
+            onClose={() => setReportTarget(null)}
+            onSubmit={handleSubmitReport}
           />
         </SafeAreaView>
       </View>
@@ -1334,6 +1528,44 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     justifyContent: 'center',
+  },
+  impersonationBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginHorizontal: 12,
+    marginTop: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 190, 80, 0.55)',
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 190, 80, 0.1)',
+  },
+  impersonationBannerCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  impersonationBannerTitle: {
+    color: Colors.accentGold,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  impersonationBannerDescription: {
+    color: Colors.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  stopImpersonationButton: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: Colors.accentGold,
+  },
+  stopImpersonationText: {
+    color: Colors.buttonTextDark,
+    fontSize: 12,
+    fontWeight: '800',
   },
   feedColumn: {
     flex: 1,

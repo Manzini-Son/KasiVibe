@@ -110,6 +110,7 @@ export interface UserProfile {
 export interface AuthUser {
   id: string;
   email: string;
+  isAdmin?: boolean;
   handle: string;
   displayName: string;
   avatarUrl: string;

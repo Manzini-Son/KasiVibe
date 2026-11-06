@@ -13,6 +13,7 @@ interface DesktopSidebarProps {
   onOpenCreatePost: () => void;
   currentUser: AuthUser | null;
   onOpenProfile: () => void;
+  onOpenAbout: () => void;
   onOpenAuth: () => void;
 }
 
@@ -24,6 +25,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onOpenCreatePost,
   currentUser,
   onOpenProfile,
+  onOpenAbout,
   onOpenAuth,
 }) => {
   return (
@@ -99,14 +101,24 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         </TouchableOpacity>
 
         {currentUser && (
-          <TouchableOpacity
-            style={styles.navItem}
-            onPress={onOpenProfile}
-            activeOpacity={0.7}
-          >
-            <Feather name="user" size={22} color={Colors.textSecondary} />
-            <Text style={styles.navText}>Profile</Text>
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              style={styles.navItem}
+              onPress={onOpenProfile}
+              activeOpacity={0.7}
+            >
+              <Feather name="user" size={22} color={Colors.textSecondary} />
+              <Text style={styles.navText}>Profile</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.subNavItem}
+              onPress={onOpenAbout}
+              activeOpacity={0.7}
+            >
+              <Feather name="info" size={18} color={Colors.textSecondary} />
+              <Text style={styles.navText}>About</Text>
+            </TouchableOpacity>
+          </>
         )}
       </View>
 
@@ -192,6 +204,14 @@ const styles = StyleSheet.create({
   navTextActive: {
     color: Colors.cyanPrimary,
     fontWeight: '800',
+  },
+  subNavItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingLeft: 52,
+    paddingRight: 14,
+    borderRadius: 12,
   },
   iconWithBadge: {
     position: 'relative',

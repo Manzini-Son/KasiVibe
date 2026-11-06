@@ -43,6 +43,20 @@ The migration creates the profile and post tables, profile-creation trigger, row
 
 Uploaded video files are served directly from Supabase Storage and played using Expo Video. MP4/H.264 is the most broadly compatible format; Supabase Storage does not transcode uploaded video. Supabase recommends resumable/TUS uploads for files larger than 6 MB, so add that upload path before relying on larger clips in production.
 
+## Administrator impersonation and audit
+
+The impersonation migration requires administrators to be assigned the server-managed Supabase Auth `app_metadata.role = "admin"` value. Set this only through a trusted Supabase admin environment; never accept it from user-editable metadata or the app. The database checks both the signed JWT claim and the current `auth.users.raw_app_meta_data` value before starting or continuing a session.
+
+Each session requires a reason, carries the administrator and target IDs in its session token, expires after 30 minutes, and can only be stopped by its administrator. RLS uses that server-validated context for profile, post, social, messaging, group-sharing, and storage writes. The append-only `audit_events` table records starts, stops, expirations, revocations, and successful row mutations, with actor, target, time, entity, reason, and the request IP when Supabase supplies it. An expiration is recorded on the next request or when the administrator starts another session. Authenticated administrators can query the audit table; application users cannot modify it.
+
+The mutation audit does not record read-only queries or failed requests. For reliable IP attribution, ensure the Supabase ingress overwrites forwarded-IP headers rather than trusting values supplied by clients. Database owners can always alter database objects, so the append-only guarantee applies to application roles; use an external log sink if tamper evidence against project/database owners is required.
+
+The age-gate migration requires a valid date of birth showing age 18 or older during new account registration. Birth dates are stored in a private table with no client-role access; the database rejects underage signups even if client-side checks are bypassed. The development-only anonymous test account uses a fixed synthetic birth date.
+
+Users can report posts or profiles from their three-dot menu. Each account can report an item once. Ten distinct reports create an immutable `content_review_events` entry for administrator review; the threshold triggers a review, not an automatic finding or penalty. Admins can read the report and review tables.
+
+The About screen includes Terms and Conditions covering the age limit, stated data-use and no-sale policy, billboard-style advertising, and anti-bullying rules. Have counsel review and complete the privacy, jurisdiction, liability, dispute, moderation, and contact details before publication.
+
 ## Development and validation
 
 ```bash
