@@ -736,6 +736,7 @@ export type Database = {
           name: string
         }[]
       }
+      delete_user_account: { Args: never; Returns: undefined }
       effective_user_id: { Args: never; Returns: string }
       is_current_admin: { Args: never; Returns: boolean }
       is_share_group_member: {
