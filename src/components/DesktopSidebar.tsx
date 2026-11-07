@@ -111,11 +111,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               <Text style={styles.navText}>Profile</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.subNavItem}
+              style={styles.navItem}
               onPress={onOpenAbout}
               activeOpacity={0.7}
             >
-              <Feather name="info" size={18} color={Colors.textSecondary} />
+              <Feather name="info" size={22} color={Colors.textSecondary} />
               <Text style={styles.navText}>About</Text>
             </TouchableOpacity>
           </>
@@ -204,14 +204,6 @@ const styles = StyleSheet.create({
   navTextActive: {
     color: Colors.cyanPrimary,
     fontWeight: '800',
-  },
-  subNavItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingLeft: 52,
-    paddingRight: 14,
-    borderRadius: 12,
   },
   iconWithBadge: {
     position: 'relative',
