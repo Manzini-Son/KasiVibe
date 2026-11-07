@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Modal,
   View,
@@ -11,10 +11,11 @@ import {
   Platform,
   Image,
   Alert,
+  AppState,
+  AppStateStatus,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
-import { POPULAR_KASIS } from '../data/locations';
 import { AuthUser } from '../types';
 import { AutocompleteDropdown } from './AutocompleteDropdown';
 import { takePhotoWithCamera, pickImageFromGallery } from '../utils/mediaPicker';
@@ -58,7 +59,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [selectedCountry, setSelectedCountry] = useState('South Africa');
-  const [selectedKasi, setSelectedKasi] = useState('Soweto');
+  const [selectedKasi, setSelectedKasi] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [avatarFileName, setAvatarFileName] = useState<string>();
   const [avatarMimeType, setAvatarMimeType] = useState<string>();
@@ -68,23 +69,104 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isResendingConfirmation, setIsResendingConfirmation] = useState(false);
 
+  const isMediaPickingRef = useRef(false);
+
+  const clearForm = useCallback(() => {
+    setEmail('');
+    setPassword('');
+    setShowPassword(false);
+    setHandle('');
+    setDisplayName('');
+    setDateOfBirth('');
+    setAcceptedTerms(false);
+    setSelectedCountry('South Africa');
+    setSelectedKasi('');
+    setAvatarUri(null);
+    setAvatarFileName(undefined);
+    setAvatarMimeType(undefined);
+    setErrorMessage('');
+    setInfoMessage('');
+    setRequiresEmailConfirmation(false);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    clearForm();
+    onClose();
+  }, [clearForm, onClose]);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    const handleAppStateChange = (nextAppState: AppStateStatus) => {
+      if (isMediaPickingRef.current) return;
+      if (nextAppState === 'background' || nextAppState === 'inactive') {
+        clearForm();
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+
+    const handleWindowBlur = () => {
+      if (isMediaPickingRef.current) return;
+      clearForm();
+    };
+
+    const handleVisibilityChange = () => {
+      if (isMediaPickingRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        clearForm();
+      }
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('blur', handleWindowBlur);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+      }
+    }
+
+    return () => {
+      subscription.remove();
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('blur', handleWindowBlur);
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', handleVisibilityChange);
+        }
+      }
+    };
+  }, [visible, clearForm]);
+
   // Take photo with camera
   const handleCameraPhoto = async () => {
-    const res = await takePhotoWithCamera();
-    if (!res.cancelled && res.uri) {
-      setAvatarUri(res.uri);
-      setAvatarFileName(res.fileName || undefined);
-      setAvatarMimeType(res.mimeType);
+    isMediaPickingRef.current = true;
+    try {
+      const res = await takePhotoWithCamera();
+      if (!res.cancelled && res.uri) {
+        setAvatarUri(res.uri);
+        setAvatarFileName(res.fileName || undefined);
+        setAvatarMimeType(res.mimeType);
+      }
+    } finally {
+      setTimeout(() => {
+        isMediaPickingRef.current = false;
+      }, 500);
     }
   };
 
   // Pick photo from gallery
   const handleGalleryPhoto = async () => {
-    const res = await pickImageFromGallery(true);
-    if (!res.cancelled && res.uri) {
-      setAvatarUri(res.uri);
-      setAvatarFileName(res.fileName || undefined);
-      setAvatarMimeType(res.mimeType);
+    isMediaPickingRef.current = true;
+    try {
+      const res = await pickImageFromGallery(true);
+      if (!res.cancelled && res.uri) {
+        setAvatarUri(res.uri);
+        setAvatarFileName(res.fileName || undefined);
+        setAvatarMimeType(res.mimeType);
+      }
+    } finally {
+      setTimeout(() => {
+        isMediaPickingRef.current = false;
+      }, 500);
     }
   };
 
@@ -174,6 +256,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
 
       if (result.user) {
+        clearForm();
         onSuccess(result.user);
         onClose();
         if (result.message) {
@@ -218,7 +301,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       visible={visible}
       animationType="fade"
       transparent={true}
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -237,7 +320,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   : 'Welcome back to your kasi'}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close">
+            <TouchableOpacity onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close">
               <Feather name="x" size={20} color={Colors.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -247,9 +330,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <TouchableOpacity
               style={[styles.tab, mode === 'SIGN_UP' && styles.activeTab]}
               onPress={() => {
-                setErrorMessage('');
-                setInfoMessage('');
-                setRequiresEmailConfirmation(false);
+                clearForm();
                 setMode('SIGN_UP');
               }}
             >
@@ -260,9 +341,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <TouchableOpacity
               style={[styles.tab, mode === 'SIGN_IN' && styles.activeTab]}
               onPress={() => {
-                setErrorMessage('');
-                setInfoMessage('');
-                setRequiresEmailConfirmation(false);
+                clearForm();
                 setMode('SIGN_IN');
               }}
             >
@@ -368,7 +447,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     color={acceptedTerms ? Colors.cyanPrimary : Colors.textSecondary}
                   />
                   <Text style={styles.termsText}>I agree to the </Text>
-                  <TouchableOpacity onPress={onOpenTerms} accessibilityRole="link">
+                  <TouchableOpacity
+                    onPress={() => {
+                      clearForm();
+                      onOpenTerms();
+                    }}
+                    accessibilityRole="link"
+                  >
                     <Text style={styles.termsLink}>Terms and Conditions</Text>
                   </TouchableOpacity>
                 </TouchableOpacity>
@@ -395,36 +480,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 {/* Township / Location */}
                 <Text style={styles.label}>Township / City (Location)</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={true}
-                  persistentScrollbar={true}
-                  style={styles.kasiScroll}
-                >
-                  {POPULAR_KASIS.map((kasi) => (
-                    <TouchableOpacity
-                      key={kasi}
-                      style={[styles.kasiChip, selectedKasi === kasi && styles.activeKasiChip]}
-                      onPress={() => setSelectedKasi(kasi)}
-                    >
-                      <Text
-                        style={[
-                          styles.kasiChipText,
-                          selectedKasi === kasi && styles.activeKasiChipText,
-                        ]}
-                      >
-                        📍 {kasi}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
                 <TextInput
                   style={styles.input}
-                  placeholder="Or type your township or city"
+                  placeholder="Enter your township or city"
                   placeholderTextColor={Colors.textMuted}
                   value={selectedKasi}
                   onChangeText={setSelectedKasi}
                   accessibilityLabel="Township or city"
+                  autoCapitalize="words"
                 />
               </>
             )}
@@ -439,6 +502,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
+              autoComplete="off"
             />
 
             {/* Password */}
@@ -452,6 +516,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
+                autoComplete="off"
               />
               <TouchableOpacity
                 onPress={() => setShowPassword(!showPassword)}
@@ -773,32 +838,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
     marginBottom: 4,
-  },
-  kasiScroll: {
-    marginBottom: 10,
-    paddingBottom: 4,
-  },
-  kasiChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: '#1A1E27',
-    borderWidth: 1,
-    borderColor: '#292F3E',
-    marginRight: 8,
-  },
-  activeKasiChip: {
-    backgroundColor: 'rgba(0, 229, 255, 0.18)',
-    borderColor: Colors.cyanPrimary,
-  },
-  kasiChipText: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  activeKasiChipText: {
-    color: Colors.cyanPrimary,
-    fontWeight: '700',
   },
   passwordContainer: {
     flexDirection: 'row',

@@ -61,7 +61,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [bioInput, setBioInput] = useState(user?.bio || '');
-  const [kasiInput, setKasiInput] = useState(user?.kasi || 'Soweto');
+  const [kasiInput, setKasiInput] = useState(user?.kasi || '');
   const [countryInput, setCountryInput] = useState(user?.country || 'South Africa');
   const [displayNameInput, setDisplayNameInput] = useState(user?.displayName || '');
   const [showAvatarOptions, setShowAvatarOptions] = useState(false);
@@ -205,7 +205,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           handleSaveProfile();
                         } else {
                           setBioInput(user.bio || '');
-                          setKasiInput(user.kasi || 'Soweto');
+                          setKasiInput(user.kasi || '');
                           setCountryInput(user.country || 'South Africa');
                           setDisplayNameInput(user.displayName || '');
                           setIsEditing(true);
@@ -330,7 +330,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     style={styles.editInput}
                     value={kasiInput}
                     onChangeText={setKasiInput}
-                    placeholder="e.g. Soweto, Langa, Tembisa"
+                    placeholder="Enter your township or city"
                     placeholderTextColor={Colors.textMuted}
                   />
 

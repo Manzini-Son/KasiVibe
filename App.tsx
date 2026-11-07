@@ -1717,14 +1717,16 @@ export default function App() {
             onStartConversation={handleStartDirectMessage}
           />
 
-          <AuthModal
-            visible={isAuthModalOpen}
-            onClose={() => setIsAuthModalOpen(false)}
-            onOpenTerms={handleOpenTerms}
-            onSuccess={handleAuthSuccess}
-            onResendConfirmation={resendSignupConfirmation}
-            onSubmit={handleAuthSubmit}
-          />
+          {isAuthModalOpen && (
+            <AuthModal
+              visible={isAuthModalOpen}
+              onClose={() => setIsAuthModalOpen(false)}
+              onOpenTerms={handleOpenTerms}
+              onSuccess={handleAuthSuccess}
+              onResendConfirmation={resendSignupConfirmation}
+              onSubmit={handleAuthSubmit}
+            />
+          )}
 
           <ProfileModal
             visible={isProfileModalOpen}
