@@ -12,6 +12,7 @@ KasiVibe uses Supabase Auth and Postgres for account registration, profiles, fee
 
 1. Create a Supabase project and copy `.env.example` to `.env.local`.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project's Connect/API settings. These are client-side values; never put a `service_role` key in the app.
+   For Vercel deployments, also add both variables in **Project Settings → Environment Variables** for each environment you deploy (Production and, if used, Preview), then redeploy. Expo embeds `EXPO_PUBLIC_` values when it builds the web bundle; the ignored local `.env.local` file is not deployed.
 3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. They create the core schema, social interactions, and direct messaging, and disable new post-media uploads to Supabase Storage.
 4. Configure Cloudflare R2 and deploy the media Worker:
    - Create the R2 bucket with `npx wrangler r2 bucket create kasivibe-post-media`.
