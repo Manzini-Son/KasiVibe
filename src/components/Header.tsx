@@ -4,6 +4,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { KasiLogo } from './KasiLogo';
 import { SearchBar } from './SearchBar';
+import { UserProfile } from '../types';
 
 interface HeaderProps {
   unreadMessagesCount: number;
@@ -15,6 +16,8 @@ interface HeaderProps {
   currentUserAvatar?: string;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  profiles: UserProfile[];
+  onOpenUserProfile: (profile: UserProfile) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -27,6 +30,8 @@ export const Header: React.FC<HeaderProps> = ({
   currentUserAvatar,
   searchQuery,
   onSearchChange,
+  profiles,
+  onOpenUserProfile,
 }) => {
   return (
     <View style={styles.container}>
@@ -108,7 +113,12 @@ export const Header: React.FC<HeaderProps> = ({
         })}
       </View>
 
-      <SearchBar searchQuery={searchQuery} onSearchChange={onSearchChange} />
+      <SearchBar
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        profiles={profiles}
+        onOpenProfile={onOpenUserProfile}
+      />
     </View>
   );
 };
@@ -120,6 +130,8 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    zIndex: 20,
+    elevation: 20,
   },
   topRow: {
     flexDirection: 'row',

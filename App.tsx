@@ -13,6 +13,7 @@ import {
   Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useAudioPlayer } from 'expo-audio';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Colors } from './src/theme/colors';
@@ -85,6 +86,7 @@ import {
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
+  const incomingMessagePlayer = useAudioPlayer(require('./assets/message-notification.wav'));
 
   // Responsive Breakpoints: adjusts dynamically when window is shrunk or expanded
   const isDesktop = windowWidth >= 1024;
@@ -314,13 +316,56 @@ export default function App() {
               }
             });
         }
-      )
-      .subscribe();
+      );
+    if (currentUser) {
+      const userId = currentUser.id;
+      channel.on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'direct_messages',
+          filter: `recipient_id=eq.${currentUser.id}`,
+        },
+        (payload) => {
+          const senderId = (payload.new as { sender_id: string }).sender_id;
+          incomingMessagePlayer.seekTo(0);
+          incomingMessagePlayer.play();
+
+          const requestId = messageViewRequestId.current;
+          void (async () => {
+            try {
+              if (selectedMessagePeer?.id === senderId) {
+                const conversation = await loadMessageConversation(userId, senderId);
+                if (
+                  requestId === messageViewRequestId.current &&
+                  selectedMessagePeer?.id === senderId
+                ) {
+                  setThreadMessages(conversation.messages);
+                }
+              }
+
+              const inbox = await loadMessageInbox(userId);
+              if (requestId !== messageViewRequestId.current) return;
+              setMessages(inbox.conversations);
+              setUnreadCount(inbox.unreadCount);
+            } catch (error) {
+              if (requestId !== messageViewRequestId.current) return;
+              setMessagesError(
+                error instanceof Error ? error.message : 'Could not refresh messages.'
+              );
+            }
+          })();
+        }
+      );
+    }
+
+    channel.subscribe();
 
     return () => {
       void client.removeChannel(channel);
     };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, selectedMessagePeer?.id]);
 
   // Dynamic Suggested Profiles: Ranked strictly by engagement (reactions, followers, posts)
   const dynamicallySuggestedCreators = useMemo(() => {
@@ -932,6 +977,18 @@ export default function App() {
       return;
     }
     setIsProfileModalOpen(true);
+  };
+
+  const handleMessageProfile = (peer: UserProfile | AuthUser) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (peer.id === currentUser.id) return;
+
+    setIsProfileModalOpen(false);
+    setIsMessagesModalOpen(true);
+    void handleOpenMessageConversation(peer.id);
   };
 
   const handleOpenAbout = () => {
@@ -1551,11 +1608,18 @@ export default function App() {
                   currentUserAvatar={currentUser?.avatarUrl}
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
+                  profiles={allProfiles}
+                  onOpenUserProfile={handleOpenProfile}
                 />
               )}
 
               {isTablet && (
-                <SearchBar searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+                <SearchBar
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  profiles={allProfiles}
+                  onOpenProfile={handleOpenProfile}
+                />
               )}
 
               {Platform.OS === 'web' && <PWAInstallButton />}
@@ -1700,6 +1764,7 @@ export default function App() {
                 onSelectTrendingTopic={setSelectedTagFilter}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
+                profiles={allProfiles}
               />
             )}
           </View>
@@ -1791,6 +1856,7 @@ export default function App() {
             onBlockUser={handleBlockUser}
             onUnblockUser={handleUnblockUser}
             onUpdateProfile={handleUpdateProfile}
+            onSendMessage={handleMessageProfile}
             onSignOut={handleSignOut}
             onOpenAbout={handleOpenAbout}
             onDeleteAccount={handleDeleteAccount}

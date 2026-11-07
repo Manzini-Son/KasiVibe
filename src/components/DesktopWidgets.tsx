@@ -19,6 +19,7 @@ interface DesktopWidgetsProps {
   onSelectTrendingTopic: (tag: string) => void;
   searchQuery?: string;
   onSearchChange: (query: string) => void;
+  profiles: UserProfile[];
 }
 
 export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
@@ -29,6 +30,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
   onSelectTrendingTopic,
   searchQuery = '',
   onSearchChange,
+  profiles,
 }) => {
   return (
     <View style={styles.container}>
@@ -36,6 +38,8 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
       <SearchBar
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
+        profiles={profiles}
+        onOpenProfile={onOpenUserProfile}
         containerStyle={styles.searchBar}
       />
 

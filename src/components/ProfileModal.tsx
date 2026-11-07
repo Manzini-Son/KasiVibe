@@ -25,6 +25,7 @@ interface ProfileModalProps {
   userPosts: Post[];
   onClose: () => void;
   onToggleFollow?: (userId: string) => void;
+  onSendMessage?: (user: UserProfile | AuthUser) => void;
   isBlocked?: boolean;
   blockedProfiles?: UserProfile[];
   onBlockUser?: (userId: string, handle: string) => void;
@@ -51,6 +52,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   userPosts,
   onClose,
   onToggleFollow,
+  onSendMessage,
   isBlocked,
   blockedProfiles = [],
   onBlockUser,
@@ -237,6 +239,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   </View>
                 ) : (
                   <View style={styles.otherUserActions}>
+                    {onSendMessage && !isBlocked && (
+                      <TouchableOpacity
+                        style={styles.messageButton}
+                        onPress={() => onSendMessage(user)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Message @${user.handle}`}
+                      >
+                        <Ionicons name="mail-outline" size={17} color={Colors.cyanPrimary} />
+                      </TouchableOpacity>
+                    )}
                     {onToggleFollow && !isBlocked && (
                       <MlandeleButton
                         isFollowing={isFollowing}
@@ -671,6 +683,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  messageButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.4)',
+    backgroundColor: 'rgba(0, 229, 255, 0.1)',
   },
   blockButton: {
     minHeight: 36,
