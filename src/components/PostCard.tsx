@@ -70,7 +70,12 @@ export const PostCard: React.FC<PostCardProps> = ({
 
   const handleOpenLink = () => {
     if (!post.linkUrl) return;
-    Linking.openURL(post.linkUrl).catch(() => {
+    const trimmed = post.linkUrl.trim();
+    if (!/^https?:\/\//i.test(trimmed)) {
+      Alert.alert('Invalid Link', 'This link cannot be opened safely.');
+      return;
+    }
+    Linking.openURL(trimmed).catch(() => {
       Alert.alert('Unable to Open Link', post.linkUrl);
     });
   };

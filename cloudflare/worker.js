@@ -11,6 +11,50 @@ const MEDIA_TYPES = new Map([
 ]);
 
 class MediaTooLargeError extends Error {}
+class InvalidMediaContentError extends Error {}
+
+function validateMediaMagicBytes(bytes, type) {
+  if (bytes.length < 12) return false;
+  if (type === 'image/jpeg') {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (type === 'image/png') {
+    return (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (type === 'image/webp') {
+    return (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  if (
+    type === 'video/mp4' ||
+    type === 'video/quicktime' ||
+    type === 'video/x-m4v'
+  ) {
+    const brand = String.fromCharCode(bytes[4], bytes[5], bytes[6], bytes[7]);
+    return brand === 'ftyp' || brand === 'moov' || brand === 'wide' || brand === 'skip';
+  }
+  if (type === 'video/webm') {
+    return bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+  }
+  return true;
+}
 
 function corsHeaders(request, env) {
   const origin = request.headers.get('Origin');
@@ -68,6 +112,9 @@ async function authenticate(request, env) {
 }
 
 function requireOwner(user, ownerId) {
+  if (user.is_anonymous) {
+    return { error: 'Anonymous test accounts cannot upload post media. Please create an account.', status: 403 };
+  }
   if (!UUID_PATTERN.test(ownerId || '')) {
     return { error: 'A valid media owner ID is required.', status: 400 };
   }
@@ -77,11 +124,19 @@ function requireOwner(user, ownerId) {
   return { ownerId: ownerId.toLowerCase() };
 }
 
-function withUploadLimit(body) {
+function withUploadLimit(body, type) {
   let uploadedBytes = 0;
+  let firstChunkInspected = false;
   const limitedBody = body.pipeThrough(
     new TransformStream({
       transform(chunk, controller) {
+        if (!firstChunkInspected) {
+          firstChunkInspected = true;
+          const bytes = new Uint8Array(chunk.slice(0, 16));
+          if (!validateMediaMagicBytes(bytes, type)) {
+            throw new InvalidMediaContentError('The uploaded file content does not match the declared media format.');
+          }
+        }
         uploadedBytes += chunk.byteLength;
         if (uploadedBytes > MAX_UPLOAD_BYTES) {
           throw new MediaTooLargeError('Media files must be 50 MB or smaller.');
@@ -113,7 +168,7 @@ async function handleUpload(request, env, user, headers) {
   if (owner.error) return jsonResponse({ error: owner.error }, owner.status, headers);
 
   const key = `posts/${owner.ownerId}/${crypto.randomUUID()}.${extension}`;
-  const limitedBody = withUploadLimit(request.body);
+  const limitedBody = withUploadLimit(request.body, type);
   try {
     await env.POST_MEDIA.put(key, limitedBody.body, {
       httpMetadata: {
@@ -122,6 +177,9 @@ async function handleUpload(request, env, user, headers) {
       },
     });
   } catch (error) {
+    if (error instanceof InvalidMediaContentError) {
+      return jsonResponse({ error: error.message }, 400, headers);
+    }
     if (error instanceof MediaTooLargeError) {
       return jsonResponse({ error: error.message }, 413, headers);
     }

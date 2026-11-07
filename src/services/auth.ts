@@ -332,6 +332,13 @@ export async function signOut(): Promise<void> {
   throwIfError(error);
 }
 
+export async function deleteAccount(): Promise<void> {
+  if (impersonationToken) await stopImpersonation();
+  const { error } = await getBaseClient().rpc('delete_user_account');
+  throwIfError(error);
+  await getBaseClient().auth.signOut().catch(() => {});
+}
+
 export function clearImpersonationContext(): void {
   impersonationToken = null;
   impersonationClient = null;
@@ -1410,6 +1417,16 @@ export async function updateProfile(
   };
 }
 
+function sanitizeLinkUrl(url?: string): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error('Only valid http:// or https:// links are supported.');
+  }
+  return trimmed;
+}
+
 export async function createPost(user: AuthUser, post: NewPost): Promise<Post> {
   const mediaType = post.mediaType || 'none';
   const mediaUrl = post.mediaUri
@@ -1428,7 +1445,7 @@ export async function createPost(user: AuthUser, post: NewPost): Promise<Post> {
       hashtags: post.hashtags,
       media_type: mediaType,
       media_url: mediaUrl,
-      link_url: post.linkUrl || null,
+      link_url: sanitizeLinkUrl(post.linkUrl),
       link_title: post.linkTitle || null,
     })
     .select('*')
@@ -1476,7 +1493,7 @@ export async function updatePost(user: AuthUser, postId: string, post: NewPost):
         hashtags: post.hashtags,
         media_type: mediaUrl ? post.mediaType || 'none' : 'none',
         media_url: mediaUrl,
-        link_url: post.linkUrl || null,
+        link_url: sanitizeLinkUrl(post.linkUrl),
         link_title: post.linkTitle || null,
       })
       .eq('id', postId)

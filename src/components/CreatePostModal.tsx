@@ -176,8 +176,24 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     }
 
     let formattedLink = linkUrl.trim();
-    if (formattedLink && !/^https?:\/\//i.test(formattedLink)) {
-      formattedLink = `https://${formattedLink}`;
+    if (formattedLink) {
+      if (/^(javascript|data|file|blob|vbscript):/i.test(formattedLink)) {
+        setPublishError('Please enter a valid website link (e.g. https://example.com).');
+        return;
+      }
+      if (!/^https?:\/\//i.test(formattedLink)) {
+        formattedLink = `https://${formattedLink}`;
+      }
+      try {
+        const parsed = new URL(formattedLink);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setPublishError('Only http:// and https:// web links are supported.');
+          return;
+        }
+      } catch {
+        setPublishError('Please enter a valid web URL.');
+        return;
+      }
     }
 
     setPublishError('');
