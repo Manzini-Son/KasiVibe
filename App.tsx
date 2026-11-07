@@ -1155,10 +1155,11 @@ export default function App() {
   const handleDeleteAccount = () => {
     if (!currentUser) return;
     if (impersonatingAdmin) {
-      Alert.alert(
-        'Unavailable',
-        'Stop the impersonation session before deleting an account.'
-      );
+      if (Platform.OS === 'web') {
+        window.alert('Stop the impersonation session before deleting an account.');
+      } else {
+        Alert.alert('Unavailable', 'Stop the impersonation session before deleting an account.');
+      }
       return;
     }
 
@@ -1168,25 +1169,33 @@ export default function App() {
         // Auth state listener will clear local state on SIGNED_OUT
         setIsProfileModalOpen(false);
       } catch (error) {
-        Alert.alert(
-          'Could not delete account',
-          error instanceof Error ? error.message : 'Please try again.'
-        );
+        const message = error instanceof Error ? error.message : 'Please try again.';
+        if (Platform.OS === 'web') {
+          window.alert(`Could not delete account: ${message}`);
+        } else {
+          Alert.alert('Could not delete account', message);
+        }
       }
     };
 
-    Alert.alert(
-      'Delete Account?',
-      'This will permanently delete your account, profile, all posts, and all associated data. This cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete Account',
-          style: 'destructive',
-          onPress: () => void confirmDelete(),
-        },
-      ]
-    );
+    const confirmMessage =
+      'This will permanently delete your account, profile, all posts, and all associated data. This cannot be undone.';
+
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Delete Account?\n\n${confirmMessage}`)) {
+        void confirmDelete();
+      }
+      return;
+    }
+
+    Alert.alert('Delete Account?', confirmMessage, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete Account',
+        style: 'destructive',
+        onPress: () => void confirmDelete(),
+      },
+    ]);
   };
 
   const handleStartImpersonation = async (reason: string) => {
