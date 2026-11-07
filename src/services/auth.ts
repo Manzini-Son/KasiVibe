@@ -19,6 +19,9 @@ const supabasePublishableKey =
   process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ||
   '';
+const r2MediaApiUrl = process.env.EXPO_PUBLIC_R2_MEDIA_API_URL || '';
+const r2PublicBaseUrl = process.env.EXPO_PUBLIC_R2_PUBLIC_BASE_URL || '';
+const maxPostMediaSize = 50 * 1024 * 1024;
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
 
@@ -103,6 +106,7 @@ interface PostRow {
   shares_count: number;
   sharp_count: number;
   boza_count: number;
+  heart_count: number;
   comments_count: number;
   shared_post_id: string | null;
   created_at: string;
@@ -119,7 +123,7 @@ interface CommentRow {
 
 interface ReactionRow {
   post_id: string;
-  reaction_type: 'sharp' | 'boza';
+  reaction_type: 'sharp' | 'boza' | 'heart';
 }
 
 interface PostViewRow {
@@ -380,6 +384,17 @@ export async function stopImpersonation(): Promise<void> {
 }
 
 export async function loadProfiles(currentUserId?: string): Promise<UserProfile[]> {
+  const { data: blockData, error: blockError } = currentUserId
+    ? await getClient()
+        .from('user_blocks')
+        .select('blocked_id')
+        .eq('blocker_id', currentUserId)
+    : { data: [], error: null };
+  throwIfError(blockError);
+  const blockedIds = new Set(
+    ((blockData || []) as { blocked_id: string }[]).map((block) => block.blocked_id)
+  );
+
   const { data, error } = await getClient()
     .from('profiles')
     .select('*')
@@ -399,16 +414,62 @@ export async function loadProfiles(currentUserId?: string): Promise<UserProfile[
       ((follows || []) as { followed_id: string }[]).map((follow) => follow.followed_id)
     );
   }
-  return rows.map((row) => ({
-    ...toUserProfile(row),
-    isFollowing: followedIds.has(row.id),
-  }));
+  return rows
+    .filter((row) => !blockedIds.has(row.id))
+    .map((row) => ({
+      ...toUserProfile(row),
+      isFollowing: followedIds.has(row.id),
+    }));
+}
+
+export async function loadBlockedProfiles(userId: string): Promise<UserProfile[]> {
+  const { data, error } = await getClient()
+    .from('user_blocks')
+    .select('blocked_id')
+    .eq('blocker_id', userId)
+    .order('created_at', { ascending: false });
+  throwIfError(error);
+
+  const blockedIds = ((data || []) as { blocked_id: string }[]).map((row) => row.blocked_id);
+  if (blockedIds.length === 0) return [];
+
+  const { data: profiles, error: profileError } = await getClient()
+    .from('profiles')
+    .select('*')
+    .in('id', blockedIds);
+  throwIfError(profileError);
+  return ((profiles || []) as ProfileRow[]).map(toUserProfile);
+}
+
+export async function setUserBlock(
+  blockerId: string,
+  blockedId: string,
+  isBlocked: boolean
+): Promise<void> {
+  if (blockerId === blockedId) {
+    throw new Error('You cannot block your own profile.');
+  }
+
+  const query = getClient().from('user_blocks');
+  if (isBlocked) {
+    const { error } = await query.upsert(
+      { blocker_id: blockerId, blocked_id: blockedId },
+      { onConflict: 'blocker_id,blocked_id', ignoreDuplicates: true }
+    );
+    throwIfError(error);
+  } else {
+    const { error } = await query
+      .delete()
+      .eq('blocker_id', blockerId)
+      .eq('blocked_id', blockedId);
+    throwIfError(error);
+  }
 }
 
 function toPost(
   row: PostRow,
   author: UserProfile,
-  reactions: ReadonlySet<'sharp' | 'boza'> = new Set(),
+  reactions: ReadonlySet<'sharp' | 'boza' | 'heart'> = new Set(),
   viewedPostIds: ReadonlySet<string> = new Set(),
   sharedPost?: SharedPost
 ): Post {
@@ -433,9 +494,11 @@ function toPost(
     createdAt: row.created_at,
     sharpCount: row.sharp_count,
     bozaCount: row.boza_count,
+    heartCount: row.heart_count,
     commentsCount: row.comments_count,
     isSharped: reactions.has('sharp'),
     isBozaed: reactions.has('boza'),
+    isHearted: reactions.has('heart'),
     isFollowingAuthor: !!author.isFollowing,
     sharedPost,
     comments: [],
@@ -469,7 +532,7 @@ export async function loadPosts(
   throwIfError(error);
 
   const rows = (data || []) as PostRow[];
-  const reactionsByPost = new Map<string, Set<'sharp' | 'boza'>>();
+  const reactionsByPost = new Map<string, Set<'sharp' | 'boza' | 'heart'>>();
   const viewedPostIds = new Set<string>();
   if (currentUserId && rows.length > 0) {
     const [reactionResult, viewsResult] = await Promise.all([
@@ -487,7 +550,7 @@ export async function loadPosts(
     throwIfError(reactionResult.error);
     throwIfError(viewsResult.error);
     for (const reaction of (reactionResult.data || []) as ReactionRow[]) {
-      const reactions = reactionsByPost.get(reaction.post_id) || new Set();
+      const reactions = reactionsByPost.get(reaction.post_id) || new Set<'sharp' | 'boza' | 'heart'>();
       reactions.add(reaction.reaction_type);
       reactionsByPost.set(reaction.post_id, reactions);
     }
@@ -576,6 +639,7 @@ export async function createWallPostShare(user: AuthUser, post: Post): Promise<P
       shares_count: Number.parseInt(post.sharesCount, 10) || 0,
       sharp_count: post.sharpCount,
       boza_count: post.bozaCount,
+      heart_count: post.heartCount,
       comments_count: post.commentsCount,
       shared_post_id: null,
       created_at: post.createdAt,
@@ -864,7 +928,7 @@ export async function setCommentLike(
 export async function setPostReaction(
   userId: string,
   postId: string,
-  reactionType: 'sharp' | 'boza',
+  reactionType: 'sharp' | 'boza' | 'heart',
   isActive: boolean
 ): Promise<void> {
   const query = getClient().from('post_reactions');
@@ -1142,6 +1206,20 @@ function extensionFromMimeType(mimeType?: string): string {
   return mimeType ? knownExtensions[mimeType] || 'bin' : 'bin';
 }
 
+function mimeTypeFromExtension(extension: string): string | undefined {
+  const knownMimeTypes: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    mp4: 'video/mp4',
+    mov: 'video/quicktime',
+    webm: 'video/webm',
+    m4v: 'video/x-m4v',
+  };
+  return knownMimeTypes[extension];
+}
+
 async function uploadMedia(
   bucket: 'avatars' | 'post-media',
   userId: string,
@@ -1172,7 +1250,116 @@ async function uploadMedia(
   return getClient().storage.from(bucket).getPublicUrl(data.path).data.publicUrl;
 }
 
+async function uploadPostMedia(
+  userId: string,
+  uri: string,
+  fileName?: string,
+  mimeType?: string
+): Promise<string> {
+  if (!r2MediaApiUrl || !r2PublicBaseUrl) {
+    throw new Error(
+      'Post media storage is not configured. Set EXPO_PUBLIC_R2_MEDIA_API_URL and EXPO_PUBLIC_R2_PUBLIC_BASE_URL, then restart the app.'
+    );
+  }
+
+  const fileResponse = await fetch(uri);
+  if (!fileResponse.ok) {
+    throw new Error(`Could not read the selected file (HTTP ${fileResponse.status}).`);
+  }
+
+  const file = await fileResponse.arrayBuffer();
+  if (file.byteLength === 0) {
+    throw new Error('The selected media file is empty.');
+  }
+  if (file.byteLength > maxPostMediaSize) {
+    throw new Error('Media files must be 50 MB or smaller.');
+  }
+
+  const uriExtension = getFileExtension(fileName || uri);
+  const extension = uriExtension === 'bin' ? extensionFromMimeType(mimeType) : uriExtension;
+  const contentType = mimeType?.split(';', 1)[0] || mimeTypeFromExtension(extension);
+  if (!contentType) {
+    throw new Error('This media format is not supported.');
+  }
+
+  const { data: sessionData, error: sessionError } = await getBaseClient().auth.getSession();
+  throwIfError(sessionError);
+  if (!sessionData.session) {
+    throw new Error('Sign in again before uploading post media.');
+  }
+
+  const response = await fetch(r2MediaApiUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${sessionData.session.access_token}`,
+      'Content-Type': contentType,
+      'X-KasiVibe-Owner-Id': userId,
+    },
+    body: file,
+  });
+  const result = (await response.json()) as { url?: unknown; error?: unknown };
+  if (!response.ok) {
+    throw new Error(
+      typeof result.error === 'string'
+        ? result.error
+        : `Could not upload post media (HTTP ${response.status}).`
+    );
+  }
+  if (typeof result.url !== 'string' || !result.url) {
+    throw new Error('R2 did not return a public media URL.');
+  }
+  return result.url;
+}
+
+function isR2MediaUrl(mediaUrl: string): boolean {
+  if (!r2PublicBaseUrl) return false;
+  try {
+    const media = new URL(mediaUrl);
+    const base = new URL(r2PublicBaseUrl);
+    const basePath = base.pathname.replace(/\/+$/, '');
+    return (
+      media.origin === base.origin &&
+      media.pathname.startsWith(`${basePath}/posts/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function removeR2PostMedia(mediaUrl: string): Promise<void> {
+  if (!r2MediaApiUrl) {
+    throw new Error('Post media storage is not configured; cannot remove the uploaded R2 file.');
+  }
+  const { data: sessionData, error: sessionError } = await getBaseClient().auth.getSession();
+  throwIfError(sessionError);
+  if (!sessionData.session) {
+    throw new Error('Sign in again before removing post media.');
+  }
+
+  const response = await fetch(r2MediaApiUrl, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${sessionData.session.access_token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ url: mediaUrl }),
+  });
+  const result = (await response.json()) as { error?: unknown };
+  if (!response.ok) {
+    throw new Error(
+      typeof result.error === 'string'
+        ? result.error
+        : `Could not remove post media (HTTP ${response.status}).`
+    );
+  }
+}
+
 async function removeUploadedPostMedia(mediaUrl: string): Promise<void> {
+  if (isR2MediaUrl(mediaUrl)) {
+    await removeR2PostMedia(mediaUrl);
+    return;
+  }
+
   const marker = '/post-media/';
   const markerIndex = mediaUrl.indexOf(marker);
   if (markerIndex < 0) return;
@@ -1226,8 +1413,7 @@ export async function updateProfile(
 export async function createPost(user: AuthUser, post: NewPost): Promise<Post> {
   const mediaType = post.mediaType || 'none';
   const mediaUrl = post.mediaUri
-    ? await uploadMedia(
-        'post-media',
+    ? await uploadPostMedia(
         user.id,
         post.mediaUri,
         post.mediaFileName,
@@ -1273,8 +1459,7 @@ export async function createPost(user: AuthUser, post: NewPost): Promise<Post> {
 
 export async function updatePost(user: AuthUser, postId: string, post: NewPost): Promise<Post> {
   const uploadedMediaUrl = post.mediaUri
-    ? await uploadMedia(
-        'post-media',
+    ? await uploadPostMedia(
         user.id,
         post.mediaUri,
         post.mediaFileName,

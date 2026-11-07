@@ -25,6 +25,10 @@ interface ProfileModalProps {
   userPosts: Post[];
   onClose: () => void;
   onToggleFollow?: (userId: string) => void;
+  isBlocked?: boolean;
+  blockedProfiles?: UserProfile[];
+  onBlockUser?: (userId: string, handle: string) => void;
+  onUnblockUser?: (userId: string) => void;
   onUpdateProfile?: (updatedData: {
     bio: string;
     kasi: string;
@@ -46,6 +50,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   userPosts,
   onClose,
   onToggleFollow,
+  isBlocked,
+  blockedProfiles = [],
+  onBlockUser,
+  onUnblockUser,
   onUpdateProfile,
   onUpdateBio,
   onSignOut,
@@ -226,13 +234,39 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     )}
                   </View>
                 ) : (
-                  onToggleFollow && (
-                    <MlandeleButton
-                      isFollowing={isFollowing}
-                      onToggle={() => onToggleFollow(user.id)}
-                      size="md"
-                    />
-                  )
+                  <View style={styles.otherUserActions}>
+                    {onToggleFollow && !isBlocked && (
+                      <MlandeleButton
+                        isFollowing={isFollowing}
+                        onToggle={() => onToggleFollow(user.id)}
+                        size="md"
+                      />
+                    )}
+                    {isBlocked ? (
+                      onUnblockUser && (
+                        <TouchableOpacity
+                          style={styles.unblockButton}
+                          onPress={() => onUnblockUser(user.id)}
+                          accessibilityRole="button"
+                        >
+                          <Feather name="slash" size={14} color={Colors.cyanPrimary} />
+                          <Text style={styles.unblockButtonText}>Unblock</Text>
+                        </TouchableOpacity>
+                      )
+                    ) : (
+                      onBlockUser && (
+                        <TouchableOpacity
+                          style={styles.blockButton}
+                          onPress={() => onBlockUser(user.id, user.handle)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Block @${user.handle}`}
+                        >
+                          <Feather name="slash" size={14} color="#FF6B6B" />
+                          <Text style={styles.blockButtonText}>Block</Text>
+                        </TouchableOpacity>
+                      )
+                    )}
+                  </View>
                 )}
               </View>
             </View>
@@ -356,6 +390,38 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   <Text style={styles.statLabel}>Posts</Text>
                 </View>
               </View>
+
+              {isCurrentUser && (
+                <View style={styles.blockedAccountsSection}>
+                  <Text style={styles.postsHeading}>Blocked accounts</Text>
+                  {blockedProfiles.length === 0 ? (
+                    <Text style={styles.emptyBlockedText}>You have not blocked anyone.</Text>
+                  ) : (
+                    blockedProfiles.map((blockedProfile) => (
+                      <View key={blockedProfile.id} style={styles.blockedAccountRow}>
+                        <View style={styles.blockedAccountDetails}>
+                          <Text style={styles.blockedAccountName} numberOfLines={1}>
+                            {blockedProfile.displayName}
+                          </Text>
+                          <Text style={styles.blockedAccountHandle}>
+                            @{blockedProfile.handle}
+                          </Text>
+                        </View>
+                        {onUnblockUser && (
+                          <TouchableOpacity
+                            style={styles.unblockButton}
+                            onPress={() => onUnblockUser(blockedProfile.id)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Unblock @${blockedProfile.handle}`}
+                          >
+                            <Text style={styles.unblockButtonText}>Unblock</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ))
+                  )}
+                </View>
+              )}
 
               {/* Posts Section */}
               <View style={styles.postsSection}>
@@ -576,6 +642,44 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  otherUserActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  blockButton: {
+    minHeight: 36,
+    flexDirection: 'row',
+    gap: 6,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 71, 87, 0.6)',
+    backgroundColor: 'rgba(255, 71, 87, 0.12)',
+  },
+  blockButtonText: {
+    color: '#FF6B6B',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  unblockButton: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: 'rgba(0, 229, 255, 0.4)',
+    backgroundColor: 'rgba(0, 229, 255, 0.1)',
+  },
+  unblockButtonText: {
+    color: Colors.cyanPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
   editBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -701,6 +805,39 @@ const styles = StyleSheet.create({
   },
   postsSection: {
     marginTop: 6,
+  },
+  blockedAccountsSection: {
+    marginBottom: 14,
+    gap: 8,
+  },
+  emptyBlockedText: {
+    color: Colors.textMuted,
+    fontSize: 12,
+  },
+  blockedAccountRow: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#242A37',
+    backgroundColor: '#161A24',
+  },
+  blockedAccountDetails: {
+    flex: 1,
+    gap: 2,
+  },
+  blockedAccountName: {
+    color: Colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  blockedAccountHandle: {
+    color: Colors.textSecondary,
+    fontSize: 11,
   },
   postsHeading: {
     color: '#FFF',

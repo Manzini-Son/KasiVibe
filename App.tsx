@@ -51,6 +51,7 @@ import {
   loadPostComments,
   loadPostViewState,
   loadProfiles,
+  loadBlockedProfiles,
   loadMessageConversation,
   loadMessageInbox,
   RegistrationDetails,
@@ -69,6 +70,7 @@ import {
   startImpersonation,
   stopImpersonation,
   setFollow,
+  setUserBlock,
   setCommentLike,
   setPostReaction,
   sharePostToGroup,
@@ -93,6 +95,7 @@ export default function App() {
   const [impersonatingAdmin, setImpersonatingAdmin] = useState<AuthUser | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [allProfiles, setAllProfiles] = useState<UserProfile[]>([]);
+  const [blockedProfiles, setBlockedProfiles] = useState<UserProfile[]>([]);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [threadMessages, setThreadMessages] = useState<ConversationMessage[]>([]);
@@ -155,12 +158,16 @@ export default function App() {
               data.session.user.email || ''
             )
           : null;
-        const profiles = await loadProfiles(restoredUser?.id);
+        const [profiles, initialBlockedProfiles] = await Promise.all([
+          loadProfiles(restoredUser?.id),
+          restoredUser ? loadBlockedProfiles(restoredUser.id) : Promise.resolve([]),
+        ]);
         const loadedPosts = await loadPosts(profiles, restoredUser?.id);
 
         if (isMounted) {
           setCurrentUser(restoredUser);
           setAllProfiles(profiles);
+          setBlockedProfiles(initialBlockedProfiles);
           setPosts(loadedPosts);
           setFeedError('');
         }
@@ -194,6 +201,7 @@ export default function App() {
         clearImpersonationContext();
         setCurrentUser(null);
         setImpersonatingAdmin(null);
+        setBlockedProfiles([]);
         setReportTarget(null);
         setPosts((previous) => previous.map((post) => ({ ...post, hasViewed: false })));
         setMessages([]);
@@ -241,6 +249,7 @@ export default function App() {
             shares_count: number;
             sharp_count: number;
             boza_count: number;
+            heart_count: number;
             comments_count: number;
           };
           setPosts((previous) =>
@@ -254,6 +263,7 @@ export default function App() {
                     sharesCount: String(updatedPost.shares_count),
                     sharpCount: updatedPost.sharp_count,
                     bozaCount: updatedPost.boza_count,
+                    heartCount: updatedPost.heart_count,
                     commentsCount: updatedPost.comments_count,
                   }
                 : post
@@ -269,6 +279,7 @@ export default function App() {
                   sharesCount: String(updatedPost.shares_count),
                   sharpCount: updatedPost.sharp_count,
                   bozaCount: updatedPost.boza_count,
+                  heartCount: updatedPost.heart_count,
                   commentsCount: updatedPost.comments_count,
                 }
               : active
@@ -337,9 +348,13 @@ export default function App() {
   const onRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const profiles = await loadProfiles(currentUser?.id);
+      const [profiles, updatedBlockedProfiles] = await Promise.all([
+        loadProfiles(currentUser?.id),
+        currentUser ? loadBlockedProfiles(currentUser.id) : Promise.resolve([]),
+      ]);
       const loadedPosts = await loadPosts(profiles, currentUser?.id);
       setAllProfiles(profiles);
+      setBlockedProfiles(updatedBlockedProfiles);
       setPosts(loadedPosts);
       setFeedError('');
     } catch (error) {
@@ -483,6 +498,59 @@ export default function App() {
       );
       Alert.alert(
         'Could not save reaction',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setPendingInteractions((pending) => {
+        const next = new Set(pending);
+        next.delete(actionKey);
+        return next;
+      });
+    }
+  };
+
+  const handleToggleHeart = async (postId: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+
+    const post = posts.find((item) => item.id === postId);
+    if (!post) return;
+    const actionKey = `${postId}:heart`;
+    if (pendingInteractions.has(actionKey)) return;
+    const isActive = post.isHearted;
+    const countDelta = Math.max(0, post.heartCount + (isActive ? -1 : 1)) - post.heartCount;
+    const nextIsHearted = !isActive;
+
+    setPendingInteractions((pending) => new Set(pending).add(actionKey));
+    setPosts((previousPosts) =>
+      previousPosts.map((item) =>
+        item.id === postId
+          ? {
+              ...item,
+              isHearted: nextIsHearted,
+              heartCount: Math.max(0, item.heartCount + countDelta),
+            }
+          : item
+      )
+    );
+    try {
+      await setPostReaction(currentUser.id, postId, 'heart', nextIsHearted);
+    } catch (error) {
+      setPosts((previousPosts) =>
+        previousPosts.map((item) =>
+          item.id === postId
+            ? {
+                ...item,
+                isHearted: item.isHearted === nextIsHearted ? isActive : item.isHearted,
+                heartCount: Math.max(0, item.heartCount - countDelta),
+              }
+            : item
+        )
+      );
+      Alert.alert(
+        'Could not save like',
         error instanceof Error ? error.message : 'Please try again.'
       );
     } finally {
@@ -675,6 +743,183 @@ export default function App() {
     }
   };
 
+  const showBlockNotice = (title: string, message: string) => {
+    if (Platform.OS === 'web') {
+      window.alert(`${title}: ${message}`);
+    } else {
+      Alert.alert(title, message);
+    }
+  };
+
+  const refreshAfterBlockChange = async (userId: string) => {
+    const [profiles, updatedBlockedProfiles] = await Promise.all([
+      loadProfiles(userId),
+      loadBlockedProfiles(userId),
+    ]);
+    const [loadedPosts, inbox] = await Promise.all([
+      loadPosts(profiles, userId),
+      loadMessageInbox(userId),
+    ]);
+    setAllProfiles(profiles);
+    setBlockedProfiles(updatedBlockedProfiles);
+    setPosts(loadedPosts);
+    setMessages(inbox.conversations);
+    setUnreadCount(inbox.unreadCount);
+    setMessagesError('');
+
+    const ownProfile = profiles.find((profile) => profile.id === userId);
+    if (ownProfile) {
+      setCurrentUser((previous) =>
+        previous?.id === userId ? { ...previous, ...ownProfile } : previous
+      );
+      setViewedProfile((previous) =>
+        previous?.id === userId ? { ...previous, ...ownProfile } : previous
+      );
+    }
+  };
+
+  const handleBlockUser = (userId: string, handle: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    if (impersonatingAdmin) {
+      showBlockNotice('Blocking unavailable', 'Stop impersonation before blocking an account.');
+      return;
+    }
+    if (userId === currentUser.id || blockedProfiles.some((profile) => profile.id === userId)) {
+      return;
+    }
+
+    const blockUser = async () => {
+      const actionKey = `block:${userId}`;
+      if (pendingInteractions.has(actionKey)) return;
+      setPendingInteractions((pending) => new Set(pending).add(actionKey));
+      let blockSaved = false;
+      try {
+        await setUserBlock(currentUser.id, userId, true);
+        blockSaved = true;
+        const targetProfile: UserProfile | undefined =
+          allProfiles.find((profile) => profile.id === userId) ||
+          (viewedProfile?.id === userId
+            ? {
+                ...viewedProfile,
+                postsCount:
+                  'postsCount' in viewedProfile ? viewedProfile.postsCount : 0,
+                joinedDate:
+                  'joinedDate' in viewedProfile ? viewedProfile.joinedDate : '',
+              }
+            : undefined);
+        if (targetProfile) {
+          setBlockedProfiles((previous) => [
+            targetProfile,
+            ...previous.filter((profile) => profile.id !== userId),
+          ]);
+        }
+        setAllProfiles((previous) => previous.filter((profile) => profile.id !== userId));
+        setPosts((previous) =>
+          previous.filter(
+            (post) =>
+              post.authorId !== userId &&
+              post.sharedPost?.authorHandle !== handle
+          )
+        );
+        const blockedConversation = messages.find((conversation) => conversation.peerId === userId);
+        setMessages((previous) =>
+          previous.filter((conversation) => conversation.peerId !== userId)
+        );
+        if (blockedConversation?.unreadCount) {
+          setUnreadCount((previous) =>
+            Math.max(0, previous - blockedConversation.unreadCount)
+          );
+        }
+        if (activeCommentPostId.current) {
+          setActiveCommentPost((previous) => {
+            if (!previous || previous.authorId === userId) {
+              activeCommentPostId.current = null;
+              return null;
+            }
+            return {
+              ...previous,
+              comments: previous.comments.filter((comment) => comment.authorId !== userId),
+            };
+          });
+        }
+        if (selectedMessagePeer?.id === userId) {
+          messageViewRequestId.current += 1;
+          setSelectedMessagePeer(null);
+          setThreadMessages([]);
+          setIsThreadLoading(false);
+        }
+        if (viewedProfile?.id === userId) {
+          setViewedProfile(null);
+          setIsProfileModalOpen(false);
+        }
+
+        try {
+          await refreshAfterBlockChange(currentUser.id);
+        } catch (error) {
+          showBlockNotice(
+            `Blocked @${handle}`,
+            `The account is blocked, but your feed could not be refreshed. ${
+              error instanceof Error ? error.message : 'Try refreshing the app.'
+            }`
+          );
+        }
+      } catch (error) {
+        showBlockNotice(
+          blockSaved ? `Blocked @${handle}` : 'Could not block account',
+          error instanceof Error ? error.message : 'Please try again.'
+        );
+      } finally {
+        setPendingInteractions((pending) => {
+          const next = new Set(pending);
+          next.delete(actionKey);
+          return next;
+        });
+      }
+    };
+
+    const confirmation =
+      `Block @${handle}? You will no longer see each other’s posts or messages, ` +
+      'and existing follows will be removed.';
+    if (Platform.OS === 'web') {
+      if (window.confirm(confirmation)) void blockUser();
+      return;
+    }
+    Alert.alert(`Block @${handle}?`, confirmation, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Block', style: 'destructive', onPress: () => void blockUser() },
+    ]);
+  };
+
+  const handleUnblockUser = async (userId: string) => {
+    if (!currentUser || impersonatingAdmin) return;
+    const blockedProfile = blockedProfiles.find((profile) => profile.id === userId);
+    try {
+      await setUserBlock(currentUser.id, userId, false);
+      setBlockedProfiles((previous) => previous.filter((profile) => profile.id !== userId));
+      try {
+        await refreshAfterBlockChange(currentUser.id);
+      } catch (error) {
+        showBlockNotice(
+          'Account unblocked',
+          `Your feed could not be refreshed. ${
+            error instanceof Error ? error.message : 'Try refreshing the app.'
+          }`
+        );
+      }
+    } catch (error) {
+      showBlockNotice(
+        'Could not unblock account',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
+    if (blockedProfile && viewedProfile?.id === userId) {
+      setViewedProfile(blockedProfile);
+    }
+  };
+
   // Open User Profile
   const handleOpenProfile = (user?: UserProfile | AuthUser) => {
     if (user) {
@@ -765,6 +1010,7 @@ export default function App() {
               hasViewed: post.hasViewed,
               isSharped: post.isSharped,
               isBozaed: post.isBozaed,
+              isHearted: post.isHearted,
               isFollowingAuthor: post.isFollowingAuthor,
               sharedPost: post.sharedPost,
               comments: post.comments,
@@ -953,8 +1199,10 @@ export default function App() {
     setPosts([]);
     try {
       const profiles = await loadProfiles(admin.id);
+      const restoredBlockedProfiles = await loadBlockedProfiles(admin.id);
       const loadedPosts = await loadPosts(profiles, admin.id);
       setAllProfiles(profiles);
+      setBlockedProfiles(restoredBlockedProfiles);
       setPosts(loadedPosts);
       setFeedError('');
     } catch (error) {
@@ -987,9 +1235,13 @@ export default function App() {
     setIsProfileModalOpen(openProfile);
     void (async () => {
       try {
-        const profiles = await loadProfiles(newUser.id);
+        const [profiles, newBlockedProfiles] = await Promise.all([
+          loadProfiles(newUser.id),
+          loadBlockedProfiles(newUser.id),
+        ]);
         const loadedPosts = await loadPosts(profiles, newUser.id);
         setAllProfiles(profiles);
+        setBlockedProfiles(newBlockedProfiles);
         setPosts(loadedPosts);
         const inbox = await loadMessageInbox(newUser.id);
         setMessages(inbox.conversations);
@@ -1318,10 +1570,12 @@ export default function App() {
                   <PostCard
                     post={item}
                     onToggleBoza={handleToggleBoza}
+                    onToggleHeart={handleToggleHeart}
                     onOpenComments={handleOpenComments}
                     onView={handleViewPost}
                     onSelectHashtag={(tag) => setSelectedTagFilter(tag)}
                     onToggleFollow={handleToggleFollow}
+                    onBlockUser={handleBlockUser}
                     onOpenAuthorProfile={handleOpenAuthorProfile}
                     currentUserId={currentUser?.id}
                     canImpersonate={!!currentUser?.isAdmin && !impersonatingAdmin}
@@ -1479,6 +1733,13 @@ export default function App() {
             userPosts={viewedUserPosts}
             onClose={() => setIsProfileModalOpen(false)}
             onToggleFollow={handleToggleFollow}
+            isBlocked={
+              !impersonatingAdmin &&
+              !!blockedProfiles.some((profile) => profile.id === viewedProfile?.id)
+            }
+            blockedProfiles={impersonatingAdmin ? [] : blockedProfiles}
+            onBlockUser={handleBlockUser}
+            onUnblockUser={handleUnblockUser}
             onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}
             onOpenAbout={handleOpenAbout}

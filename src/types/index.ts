@@ -31,9 +31,11 @@ export interface Post {
   createdAt: string;
   sharpCount: number;
   bozaCount: number;
+  heartCount: number;
   commentsCount: number;
   isSharped: boolean;
   isBozaed: boolean;
+  isHearted: boolean;
   isFollowingAuthor?: boolean;
   sharedPost?: SharedPost;
   comments: Comment[];

@@ -8,16 +8,22 @@ For local development, email confirmation is disabled in [`supabase/config.toml`
 
 In Expo development builds, unauthenticated users also see a **Use test account** button. It creates a real Supabase anonymous user so account-backed features can be tested without an email address; it is not an administrator account. Anonymous sign-ins are enabled in the local Supabase config for this purpose. If using a hosted project, enable anonymous sign-ins in its Auth settings only on a non-production project. The button is hidden in production builds, but that does not disable the backend feature: disable anonymous sign-ins in Supabase before launch.
 
-KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, profiles, feed posts, and uploaded media. Hosted account registration requires email confirmation and a working SMTP provider.
+KasiVibe uses Supabase Auth and Postgres for account registration, profiles, feed posts, and post text. Supabase Storage holds profile pictures; Cloudflare R2 holds post images and videos. Hosted account registration requires email confirmation and a working SMTP provider.
 
 1. Create a Supabase project and copy `.env.example` to `.env.local`.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project's Connect/API settings. These are client-side values; never put a `service_role` key in the app.
-3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. They create the core schema, social interactions, and direct messaging.
-4. Configure Resend:
+3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. They create the core schema, social interactions, and direct messaging, and disable new post-media uploads to Supabase Storage.
+4. Configure Cloudflare R2 and deploy the media Worker:
+   - Create the R2 bucket with `npx wrangler r2 bucket create kasivibe-post-media`.
+   - Enable public reads for the bucket using a custom domain you control. Set that HTTPS origin as `R2_PUBLIC_BASE_URL` in [`cloudflare/wrangler.toml`](./cloudflare/wrangler.toml). Do not expose the R2 S3 API credentials to the app.
+   - Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in that file to the same Supabase project values used by the app. Set `CORS_ALLOWED_ORIGINS` to the exact web app and local development origins that need browser uploads.
+   - Deploy with `npx wrangler deploy --config cloudflare/wrangler.toml`. The Worker validates each Supabase access token before it can upload or delete an object, and applies the 50 MB limit and supported media-type allow-list.
+   - Set `EXPO_PUBLIC_R2_MEDIA_API_URL` to the deployed Worker URL plus `/media`, and `EXPO_PUBLIC_R2_PUBLIC_BASE_URL` to the R2 custom domain origin. These are public endpoint URLs, not secrets. Restart Expo after setting them.
+5. Configure Resend:
    - Add and verify a sending domain you control in Resend, and publish the DNS records Resend provides (including SPF and DKIM). Wait for the domain to show as verified.
    - In Resend, create an API key with permission to send from that domain. Keep it private; do not put it in `.env.local`, Expo config, or app code.
    - Use a From address on the verified domain, such as `no-reply@your-domain`. The address must be authorized by the verified domain.
-5. In the hosted Supabase project, open **Authentication → Email → SMTP Settings**, enable custom SMTP, and enter:
+6. In the hosted Supabase project, open **Authentication → Email → SMTP Settings**, enable custom SMTP, and enter:
 
    | Setting | Value |
    | --- | --- |
@@ -29,9 +35,9 @@ KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, pro
    | Password | Your Resend API key |
 
    Save the settings. SMTP credentials belong only in the Supabase dashboard, not in this app. See [Resend's Supabase SMTP guide](https://resend.com/docs/send-with-supabase-smtp) and the [Supabase SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp).
-6. In **Authentication → Providers → Email**, make sure email/password sign-in and **Confirm email** are enabled. The local value `enable_confirmations = false` in [`supabase/config.toml`](./supabase/config.toml) is for local development only and does not change the hosted project.
-7. In **Authentication → URL Configuration**, set **Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Add only the additional local or mobile callback URLs you actually use. The app currently sends confirmation links to the configured site URL; after confirming, users can return to the app and sign in.
-8. Restart Expo after setting environment variables:
+7. In **Authentication → Providers → Email**, make sure email/password sign-in and **Confirm email** are enabled. The local value `enable_confirmations = false` in [`supabase/config.toml`](./supabase/config.toml) is for local development only and does not change the hosted project.
+8. In **Authentication → URL Configuration**, set **Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Add only the additional local or mobile callback URLs you actually use. The app currently sends confirmation links to the configured site URL; after confirming, users can return to the app and sign in.
+9. Restart Expo after setting environment variables:
 
    ```bash
    npx expo start
@@ -39,9 +45,9 @@ KasiVibe uses Supabase Auth, Postgres, and Storage for account registration, pro
 
 For a first end-to-end check, register with an inbox outside your Supabase organization, open the confirmation message, then sign in. If the email does not arrive, check the Resend domain verification and email logs, then Supabase **Authentication → Logs** and SMTP settings. Supabase's built-in sender is only for testing and is restricted to authorized team addresses.
 
-The migration creates the profile and post tables, profile-creation trigger, row-level security policies, and public `avatars` and `post-media` buckets. Users can only upload to their own storage folder. The post-media bucket has a 50 MB file limit.
+The Supabase migrations create the profile and post tables, profile-creation trigger, row-level security policies, and public `avatars` and legacy `post-media` buckets. New profile pictures continue to use Supabase Storage. New post images and videos go to R2; the `posts.media_url` column stores their public URL while post text, hashtags, and other metadata stay in Postgres. Existing Supabase post-media objects remain readable, but the latest migration removes client write access to that legacy bucket.
 
-Uploaded video files are served directly from Supabase Storage and played using Expo Video. MP4/H.264 is the most broadly compatible format; Supabase Storage does not transcode uploaded video. Supabase recommends resumable/TUS uploads for files larger than 6 MB, so add that upload path before relying on larger clips in production.
+Uploaded video files are served directly from the R2 public domain and played using Expo Video. MP4/H.264 is the most broadly compatible format. The Worker currently supports JPEG, PNG, WebP, MP4, QuickTime, WebM, and M4V uploads up to 50 MB; it does not transcode video.
 
 ## Administrator impersonation and audit
 
@@ -54,6 +60,10 @@ The mutation audit does not record read-only queries or failed requests. For rel
 The age-gate migration requires a valid date of birth showing age 18 or older during new account registration. Birth dates are stored in a private table with no client-role access; the database rejects underage signups even if client-side checks are bypassed. The development-only anonymous test account uses a fixed synthetic birth date.
 
 Users can report posts or profiles from their three-dot menu. Each account can report an item once. Ten distinct reports create an immutable `content_review_events` entry for administrator review; the threshold triggers a review, not an automatic finding or penalty. Admins can read the report and review tables.
+
+Signed-in users can like and unlike posts with the heart beside the post's views, Boza, and comments; the heart and count update immediately and stay in sync.
+
+Users can block another account from its profile or a post's action menu, and manage unblocks from their own profile. Blocking hides each account's posts and messages from the other, prevents new follows and interactions, and removes any existing follow between them.
 
 The About screen includes Terms and Conditions covering the age limit, stated data-use and no-sale policy, billboard-style advertising, and anti-bullying rules. Have counsel review and complete the privacy, jurisdiction, liability, dispute, moderation, and contact details before publication.
 

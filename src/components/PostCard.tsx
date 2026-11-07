@@ -20,10 +20,12 @@ import { ContentReportTargetType } from '../services/auth';
 interface PostCardProps {
   post: Post;
   onToggleBoza: (postId: string) => void;
+  onToggleHeart: (postId: string) => void;
   onOpenComments: (post: Post) => void;
   onView: (postId: string) => void;
   onSelectHashtag?: (tag: string) => void;
   onToggleFollow?: (authorHandle: string) => void;
+  onBlockUser?: (userId: string, handle: string) => void;
   onOpenAuthorProfile?: (authorHandle: string) => void;
   currentUserId?: string;
   onEditPost?: (post: Post) => void;
@@ -38,10 +40,12 @@ interface PostCardProps {
 export const PostCard: React.FC<PostCardProps> = ({
   post,
   onToggleBoza,
+  onToggleHeart,
   onOpenComments,
   onView,
   onSelectHashtag,
   onToggleFollow,
+  onBlockUser,
   onOpenAuthorProfile,
   currentUserId,
   onEditPost,
@@ -56,6 +60,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   const [captionHasMore, setCaptionHasMore] = React.useState(false);
   const [isOptionsOpen, setIsOptionsOpen] = React.useState(false);
   const [bozaScale] = React.useState(() => new Animated.Value(1));
+  const [heartScale] = React.useState(() => new Animated.Value(1));
   const isOwner = !!currentUserId && post.authorId === currentUserId;
 
   const handleCaptionLayout = (event: TextLayoutEvent) => {
@@ -235,6 +240,19 @@ export const PostCard: React.FC<PostCardProps> = ({
                   <Text style={styles.removeOptionText}>Report profile</Text>
                 </TouchableOpacity>
               </>
+            )}
+            {!isOwner && onBlockUser && (
+              <TouchableOpacity
+                style={styles.optionItem}
+                onPress={() => {
+                  setIsOptionsOpen(false);
+                  onBlockUser(post.authorId, post.authorHandle);
+                }}
+                accessibilityRole="menuitem"
+              >
+                <Feather name="slash" size={16} color="#FF6B6B" />
+                <Text style={styles.removeOptionText}>Block @{post.authorHandle}</Text>
+              </TouchableOpacity>
             )}
             <TouchableOpacity
               style={styles.optionItem}
@@ -446,6 +464,47 @@ export const PostCard: React.FC<PostCardProps> = ({
             </Animated.View>
             <Text style={[styles.metadataValue, post.isBozaed && styles.activeMetadataValue]}>
               {post.bozaCount}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.metadataItem}
+            accessibilityRole="button"
+            accessibilityLabel={`Like, ${post.heartCount}`}
+            accessibilityState={{ selected: post.isHearted }}
+            activeOpacity={0.75}
+            disabled={pendingInteractions?.has(`${post.id}:heart`)}
+            onPress={() => {
+              onView(post.id);
+              Animated.sequence([
+                Animated.timing(heartScale, {
+                  toValue: 1.3,
+                  duration: 90,
+                  useNativeDriver: true,
+                }),
+                Animated.timing(heartScale, {
+                  toValue: 1,
+                  duration: 130,
+                  useNativeDriver: true,
+                }),
+              ]).start();
+              onToggleHeart(post.id);
+            }}
+          >
+            <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+              <Ionicons
+                name={post.isHearted ? 'heart' : 'heart-outline'}
+                size={18}
+                color={post.isHearted ? '#FF4757' : Colors.textSecondary}
+              />
+            </Animated.View>
+            <Text
+              style={[
+                styles.metadataValue,
+                post.isHearted && styles.activeHeartMetadataValue,
+              ]}
+            >
+              {post.heartCount}
             </Text>
           </TouchableOpacity>
 
@@ -762,6 +821,10 @@ const styles = StyleSheet.create({
   },
   activeMetadataValue: {
     color: '#FFB000',
+  },
+  activeHeartMetadataValue: {
+    color: '#FF4757',
+    fontWeight: '700',
   },
   timeAgoText: {
     color: Colors.textSecondary,
