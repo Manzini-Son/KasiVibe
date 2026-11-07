@@ -240,6 +240,46 @@ export default function App() {
     const client = supabase;
     if (!client) return;
 
+    let isActive = true;
+    let isRefreshingMessages = false;
+    let refreshRequested = false;
+    const refreshMessages = async () => {
+      if (isRefreshingMessages) {
+        refreshRequested = true;
+        return;
+      }
+
+      isRefreshingMessages = true;
+      do {
+        refreshRequested = false;
+        const requestId = messageViewRequestId.current;
+        try {
+          if (currentUser && selectedMessagePeer) {
+            const conversation = await loadMessageConversation(
+              currentUser.id,
+              selectedMessagePeer.id
+            );
+            if (!isActive || requestId !== messageViewRequestId.current) continue;
+            setThreadMessages(conversation.messages);
+          }
+
+          if (!currentUser) continue;
+          const inbox = await loadMessageInbox(currentUser.id);
+          if (!isActive || requestId !== messageViewRequestId.current) continue;
+          setMessages(inbox.conversations);
+          setUnreadCount(inbox.unreadCount);
+          setMessagesError('');
+        } catch (error) {
+          if (isActive && requestId === messageViewRequestId.current) {
+            setMessagesError(
+              error instanceof Error ? error.message : 'Could not refresh messages.'
+            );
+          }
+        }
+      } while (isActive && refreshRequested);
+      isRefreshingMessages = false;
+    };
+
     const channel = client
       .channel('kasivibe-live-feed')
       .on(
@@ -325,44 +365,31 @@ export default function App() {
           event: 'INSERT',
           schema: 'public',
           table: 'direct_messages',
-          filter: `recipient_id=eq.${currentUser.id}`,
+          filter: `recipient_id=eq.${userId}`,
         },
-        (payload) => {
-          const senderId = (payload.new as { sender_id: string }).sender_id;
+        () => {
           incomingMessagePlayer.seekTo(0);
           incomingMessagePlayer.play();
-
-          const requestId = messageViewRequestId.current;
-          void (async () => {
-            try {
-              if (selectedMessagePeer?.id === senderId) {
-                const conversation = await loadMessageConversation(userId, senderId);
-                if (
-                  requestId === messageViewRequestId.current &&
-                  selectedMessagePeer?.id === senderId
-                ) {
-                  setThreadMessages(conversation.messages);
-                }
-              }
-
-              const inbox = await loadMessageInbox(userId);
-              if (requestId !== messageViewRequestId.current) return;
-              setMessages(inbox.conversations);
-              setUnreadCount(inbox.unreadCount);
-            } catch (error) {
-              if (requestId !== messageViewRequestId.current) return;
-              setMessagesError(
-                error instanceof Error ? error.message : 'Could not refresh messages.'
-              );
-            }
-          })();
+          void refreshMessages();
         }
       );
     }
 
-    channel.subscribe();
+    const refreshInterval = setInterval(() => {
+      void refreshMessages();
+    }, 15_000);
+
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        void refreshMessages();
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        setMessagesError('Live messaging is temporarily unavailable. Messages will keep refreshing.');
+      }
+    });
 
     return () => {
+      isActive = false;
+      clearInterval(refreshInterval);
       void client.removeChannel(channel);
     };
   }, [currentUser?.id, selectedMessagePeer?.id]);

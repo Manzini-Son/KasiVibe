@@ -66,7 +66,7 @@ Signed-in users can like and unlike posts with the heart beside the post's views
 
 Users can block another account from its profile or a post's action menu, and manage unblocks from their own profile. Blocking hides each account's posts and messages from the other, prevents new follows and interactions, and removes any existing follow between them.
 
-Signed-in users can start a private message from another user's profile or from Mail. Incoming messages update the Mail unread count in real time and play a brief sound while the app is open.
+Signed-in users can start a private message from another user's profile or from Mail. Incoming messages update the Mail unread count in real time and play a brief sound while the app is open. Supabase Realtime keeps open conversations current; the inbox and active conversation also refresh every 15 seconds as a fallback, so users do not need to open Mail to receive new messages.
 
 The About screen includes Terms and Conditions covering the age limit, stated data-use and no-sale policy, billboard-style advertising, and anti-bullying rules. Have counsel review and complete the privacy, jurisdiction, liability, dispute, moderation, and contact details before publication.
 
