@@ -44,6 +44,7 @@ import {
   createPost,
   createPostComment,
   createWallPostShare,
+  deleteAccount,
   deletePost,
   deletePostComment,
   isSupabaseConfigured,
@@ -1150,6 +1151,44 @@ export default function App() {
     }
   };
 
+  // Delete account
+  const handleDeleteAccount = () => {
+    if (!currentUser) return;
+    if (impersonatingAdmin) {
+      Alert.alert(
+        'Unavailable',
+        'Stop the impersonation session before deleting an account.'
+      );
+      return;
+    }
+
+    const confirmDelete = async () => {
+      try {
+        await deleteAccount();
+        // Auth state listener will clear local state on SIGNED_OUT
+        setIsProfileModalOpen(false);
+      } catch (error) {
+        Alert.alert(
+          'Could not delete account',
+          error instanceof Error ? error.message : 'Please try again.'
+        );
+      }
+    };
+
+    Alert.alert(
+      'Delete Account?',
+      'This will permanently delete your account, profile, all posts, and all associated data. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: () => void confirmDelete(),
+        },
+      ]
+    );
+  };
+
   const handleStartImpersonation = async (reason: string) => {
     if (!currentUser?.isAdmin || impersonatingAdmin || !impersonationTarget) {
       throw new Error('An active administrator session and a target profile are required.');
@@ -1745,6 +1784,7 @@ export default function App() {
             onUpdateProfile={handleUpdateProfile}
             onSignOut={handleSignOut}
             onOpenAbout={handleOpenAbout}
+            onDeleteAccount={handleDeleteAccount}
           />
 
           <AboutModal

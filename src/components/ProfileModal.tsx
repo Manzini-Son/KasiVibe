@@ -40,6 +40,7 @@ interface ProfileModalProps {
   }) => void | Promise<void>;
   onUpdateBio?: (newBio: string, newKasi: string) => void;
   onSignOut?: () => void;
+  onDeleteAccount?: () => void;
   onOpenAbout?: () => void;
 }
 
@@ -57,6 +58,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onUpdateProfile,
   onUpdateBio,
   onSignOut,
+  onDeleteAccount,
   onOpenAbout,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
@@ -420,6 +422,29 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       </View>
                     ))
                   )}
+                </View>
+              )}
+
+              {/* Danger Zone — Account Deletion */}
+              {isCurrentUser && onDeleteAccount && (
+                <View style={styles.dangerZone}>
+                  <View style={styles.dangerZoneHeader}>
+                    <Feather name="alert-triangle" size={14} color="#FF4757" />
+                    <Text style={styles.dangerZoneTitle}>Danger Zone</Text>
+                  </View>
+                  <Text style={styles.dangerZoneBody}>
+                    Permanently deletes your account, profile, posts, and all associated data. This
+                    action cannot be undone.
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.deleteAccountBtn}
+                    onPress={onDeleteAccount}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete my account"
+                  >
+                    <Feather name="trash-2" size={14} color="#FF4757" style={{ marginRight: 8 }} />
+                    <Text style={styles.deleteAccountBtnText}>Delete My Account</Text>
+                  </TouchableOpacity>
                 </View>
               )}
 
@@ -907,5 +932,49 @@ const styles = StyleSheet.create({
     color: Colors.accentGold,
     fontSize: 11,
     fontWeight: '600',
+  },
+  dangerZone: {
+    marginTop: 24,
+    marginBottom: 8,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 71, 87, 0.4)',
+    backgroundColor: 'rgba(255, 71, 87, 0.06)',
+  },
+  dangerZoneHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  dangerZoneTitle: {
+    color: '#FF4757',
+    fontSize: 12,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  dangerZoneBody: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 12,
+  },
+  deleteAccountBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 71, 87, 0.14)',
+    borderWidth: 1,
+    borderColor: '#FF4757',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  deleteAccountBtnText: {
+    color: '#FF4757',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });
