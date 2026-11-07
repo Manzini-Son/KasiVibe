@@ -20,6 +20,7 @@ interface SearchBarProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   profiles?: UserProfile[];
+  currentUserId?: string;
   onOpenProfile?: (profile: UserProfile) => void;
   containerStyle?: StyleProp<ViewStyle>;
 }
@@ -28,6 +29,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   searchQuery,
   onSearchChange,
   profiles = [],
+  currentUserId,
   onOpenProfile,
   containerStyle,
 }) => {
@@ -36,11 +38,12 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     return query
       ? profiles.filter(
           (profile) =>
-            profile.displayName.toLocaleLowerCase().includes(query) ||
-            profile.handle.toLocaleLowerCase().includes(query)
+            profile.id !== currentUserId &&
+            (profile.displayName.toLocaleLowerCase().includes(query) ||
+              profile.handle.toLocaleLowerCase().includes(query))
         )
       : [];
-  }, [profiles, searchQuery]);
+  }, [profiles, searchQuery, currentUserId]);
   const showProfileResults = matchingProfiles.length > 0 && !!onOpenProfile;
 
   return (

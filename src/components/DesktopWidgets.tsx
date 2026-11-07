@@ -20,6 +20,7 @@ interface DesktopWidgetsProps {
   searchQuery?: string;
   onSearchChange: (query: string) => void;
   profiles: UserProfile[];
+  currentUserId?: string;
 }
 
 export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
@@ -31,6 +32,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
   searchQuery = '',
   onSearchChange,
   profiles,
+  currentUserId,
 }) => {
   return (
     <View style={styles.container}>
@@ -39,6 +41,7 @@ export const DesktopWidgets: React.FC<DesktopWidgetsProps> = ({
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
         profiles={profiles}
+        currentUserId={currentUserId}
         onOpenProfile={onOpenUserProfile}
         containerStyle={styles.searchBar}
       />

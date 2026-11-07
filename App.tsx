@@ -1636,6 +1636,7 @@ export default function App() {
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
                   profiles={allProfiles}
+                  currentUserId={currentUser?.id}
                   onOpenUserProfile={handleOpenProfile}
                 />
               )}
@@ -1645,6 +1646,7 @@ export default function App() {
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
                   profiles={allProfiles}
+                  currentUserId={currentUser?.id}
                   onOpenProfile={handleOpenProfile}
                 />
               )}
@@ -1792,6 +1794,7 @@ export default function App() {
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
                 profiles={allProfiles}
+                currentUserId={currentUser?.id}
               />
             )}
           </View>

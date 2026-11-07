@@ -17,6 +17,7 @@ interface HeaderProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   profiles: UserProfile[];
+  currentUserId?: string;
   onOpenUserProfile: (profile: UserProfile) => void;
 }
 
@@ -31,6 +32,7 @@ export const Header: React.FC<HeaderProps> = ({
   searchQuery,
   onSearchChange,
   profiles,
+  currentUserId,
   onOpenUserProfile,
 }) => {
   return (
@@ -117,6 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
         searchQuery={searchQuery}
         onSearchChange={onSearchChange}
         profiles={profiles}
+        currentUserId={currentUserId}
         onOpenProfile={onOpenUserProfile}
       />
     </View>
