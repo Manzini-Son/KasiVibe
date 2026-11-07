@@ -42,11 +42,13 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           onPress={() => onSelectTab('HOME')}
           activeOpacity={0.7}
         >
-          <Ionicons
-            name={activeTab === 'HOME' ? 'home' : 'home-outline'}
-            size={22}
-            color={activeTab === 'HOME' ? Colors.cyanPrimary : Colors.textSecondary}
-          />
+          <View style={styles.navIcon}>
+            <Ionicons
+              name={activeTab === 'HOME' ? 'home' : 'home-outline'}
+              size={22}
+              color={activeTab === 'HOME' ? Colors.cyanPrimary : Colors.textSecondary}
+            />
+          </View>
           <Text style={[styles.navText, activeTab === 'HOME' && styles.navTextActive]}>
             Home
           </Text>
@@ -57,11 +59,13 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           onPress={() => onSelectTab('TRENDING')}
           activeOpacity={0.7}
         >
-          <Ionicons
-            name={activeTab === 'TRENDING' ? 'flame' : 'flame-outline'}
-            size={22}
-            color={activeTab === 'TRENDING' ? Colors.cyanPrimary : Colors.textSecondary}
-          />
+          <View style={styles.navIcon}>
+            <Ionicons
+              name={activeTab === 'TRENDING' ? 'flame' : 'flame-outline'}
+              size={22}
+              color={activeTab === 'TRENDING' ? Colors.cyanPrimary : Colors.textSecondary}
+            />
+          </View>
           <Text style={[styles.navText, activeTab === 'TRENDING' && styles.navTextActive]}>
             Trending
           </Text>
@@ -72,11 +76,13 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           onPress={() => onSelectTab('EXPLORE')}
           activeOpacity={0.7}
         >
-          <Ionicons
-            name={activeTab === 'EXPLORE' ? 'compass' : 'compass-outline'}
-            size={22}
-            color={activeTab === 'EXPLORE' ? Colors.cyanPrimary : Colors.textSecondary}
-          />
+          <View style={styles.navIcon}>
+            <Ionicons
+              name={activeTab === 'EXPLORE' ? 'compass' : 'compass-outline'}
+              size={22}
+              color={activeTab === 'EXPLORE' ? Colors.cyanPrimary : Colors.textSecondary}
+            />
+          </View>
           <Text style={[styles.navText, activeTab === 'EXPLORE' && styles.navTextActive]}>
             Explore
           </Text>
@@ -87,7 +93,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
           onPress={onOpenMessages}
           activeOpacity={0.7}
         >
-          <View style={styles.iconWithBadge}>
+          <View style={[styles.navIcon, styles.iconWithBadge]}>
             <Ionicons name="mail-outline" size={22} color={Colors.textSecondary} />
             {unreadMessagesCount > 0 && (
               <View style={styles.miniBadge}>
@@ -107,7 +113,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               onPress={onOpenProfile}
               activeOpacity={0.7}
             >
-              <Feather name="user" size={22} color={Colors.textSecondary} />
+              <View style={styles.navIcon}>
+                <Feather name="user" size={22} color={Colors.textSecondary} />
+              </View>
               <Text style={styles.navText}>Profile</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -115,7 +123,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
               onPress={onOpenAbout}
               activeOpacity={0.7}
             >
-              <Feather name="info" size={22} color={Colors.textSecondary} />
+              <View style={styles.navIcon}>
+                <Feather name="info" size={22} color={Colors.textSecondary} />
+              </View>
               <Text style={styles.navText}>About</Text>
             </TouchableOpacity>
           </>
@@ -194,6 +204,10 @@ const styles = StyleSheet.create({
   },
   navItemActive: {
     backgroundColor: 'rgba(0, 229, 255, 0.1)',
+  },
+  navIcon: {
+    width: 22,
+    alignItems: 'center',
   },
   navText: {
     color: Colors.textSecondary,
