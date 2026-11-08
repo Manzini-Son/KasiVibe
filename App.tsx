@@ -145,6 +145,7 @@ export default function App() {
   const activeCommentPostId = useRef<string | null>(null);
   const messageViewRequestId = useRef(0);
   const pendingPostViews = useRef(new Set<string>());
+  const authGeneration = useRef(0);
 
   useEffect(() => {
     const client = supabase;
@@ -209,6 +210,7 @@ export default function App() {
     void hydrateAuthSession();
 
     const loadAppData = async () => {
+      const loadGeneration = authGeneration.current;
       if (!supabase) {
         setFeedError(
           'Connect your Supabase project to enable accounts, profiles, and the live feed.'
@@ -227,13 +229,24 @@ export default function App() {
               data.session.user.email || ''
             )
           : null;
-        const [profiles, initialBlockedProfiles] = await Promise.all([
-          loadProfiles(restoredUser?.id),
-          restoredUser ? loadBlockedProfiles(restoredUser.id) : Promise.resolve([]),
-        ]);
-        const loadedPosts = await loadPosts(profiles, restoredUser?.id);
+        if (!restoredUser) {
+          if (isMounted && loadGeneration === authGeneration.current) {
+            setCurrentUser(null);
+            setAllProfiles([]);
+            setBlockedProfiles([]);
+            setPosts([]);
+            setFeedError('');
+          }
+          return;
+        }
 
-        if (isMounted) {
+        const [profiles, initialBlockedProfiles] = await Promise.all([
+          loadProfiles(restoredUser.id),
+          loadBlockedProfiles(restoredUser.id),
+        ]);
+        const loadedPosts = await loadPosts(profiles, restoredUser.id);
+
+        if (isMounted && loadGeneration === authGeneration.current) {
           setCurrentUser(restoredUser);
           setAllProfiles(profiles);
           setBlockedProfiles(initialBlockedProfiles);
@@ -243,19 +256,19 @@ export default function App() {
         if (restoredUser) {
           try {
             const inbox = await loadMessageInbox(restoredUser.id);
-            if (isMounted) {
+            if (isMounted && loadGeneration === authGeneration.current) {
               setMessages(inbox.conversations);
               setUnreadCount(inbox.unreadCount);
               setMessagesError('');
             }
           } catch (error) {
-            if (isMounted) {
+            if (isMounted && loadGeneration === authGeneration.current) {
               setMessagesError(error instanceof Error ? error.message : 'Could not load messages.');
             }
           }
         }
       } catch (error) {
-        if (isMounted) {
+        if (isMounted && loadGeneration === authGeneration.current) {
           setFeedError(error instanceof Error ? error.message : 'Could not load KasiVibe data.');
         }
       } finally {
@@ -266,13 +279,14 @@ export default function App() {
     void loadAppData();
     const subscription = supabase?.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT' && isMounted) {
+        authGeneration.current += 1;
         messageViewRequestId.current += 1;
         clearImpersonationContext();
         setCurrentUser(null);
         setImpersonatingAdmin(null);
+        setPosts([]);
+        setAllProfiles([]);
         setBlockedProfiles([]);
-        setReportTarget(null);
-        setPosts((previous) => previous.map((post) => ({ ...post, hasViewed: false })));
         setMessages([]);
         setUnreadCount(0);
         setThreadMessages([]);
@@ -280,6 +294,13 @@ export default function App() {
         setIsMessagesModalOpen(false);
         setViewedProfile(null);
         setIsProfileModalOpen(false);
+        setActiveCommentPost(null);
+        activeCommentPostId.current = null;
+        setIsCreateModalOpen(false);
+        setEditingPost(null);
+        setSharingPost(null);
+        setImpersonationTarget(null);
+        setIsAdminDashboard(false);
         setReportTarget(null);
       }
     }).data.subscription;
@@ -304,7 +325,7 @@ export default function App() {
 
   useEffect(() => {
     const client = supabase;
-    if (!client) return;
+    if (!client || !currentUser) return;
 
     let isActive = true;
     let isRefreshingMessages = false;
@@ -485,13 +506,14 @@ export default function App() {
   }, [posts]);
 
   const onRefresh = async () => {
+    if (!currentUser) return;
     setIsRefreshing(true);
     try {
       const [profiles, updatedBlockedProfiles] = await Promise.all([
-        loadProfiles(currentUser?.id),
-        currentUser ? loadBlockedProfiles(currentUser.id) : Promise.resolve([]),
+        loadProfiles(currentUser.id),
+        loadBlockedProfiles(currentUser.id),
       ]);
-      const loadedPosts = await loadPosts(profiles, currentUser?.id);
+      const loadedPosts = await loadPosts(profiles, currentUser.id);
       setAllProfiles(profiles);
       setBlockedProfiles(updatedBlockedProfiles);
       setPosts(loadedPosts);
@@ -1641,6 +1663,85 @@ export default function App() {
     return posts.filter((p) => p.authorHandle === viewedProfile.handle);
   }, [posts, viewedProfile]);
 
+  if (!currentUser) {
+    return (
+      <SafeAreaProvider>
+        <View style={[styles.outerBackground, styles.accessScreen]}>
+          <StatusBar style="light" />
+          {isLoading ? (
+            <ActivityIndicator
+              size="large"
+              color={Colors.cyanPrimary}
+              accessibilityLabel="Checking sign-in status"
+            />
+          ) : (
+            <>
+              <Text style={styles.accessBrand}>KasiVibe</Text>
+              <Text style={styles.accessTitle}>Sign in to join the conversation</Text>
+              <Text style={styles.accessDescription}>
+                Posts, profiles, and interactions are available to signed-in members only.
+              </Text>
+              {!isSupabaseConfigured && (
+                <Text style={styles.accessError}>
+                  Connect your Supabase project to enable KasiVibe accounts.
+                </Text>
+              )}
+              <TouchableOpacity
+                style={styles.accessButton}
+                onPress={() => setIsAuthModalOpen(true)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.accessButtonText}>Sign in or create an account</Text>
+              </TouchableOpacity>
+              {__DEV__ && (
+                <View style={styles.testAccountBanner}>
+                  <View style={styles.testAccountCopy}>
+                    <Text style={styles.testAccountTitle}>Pre-launch testing</Text>
+                    <Text style={styles.testAccountDescription}>
+                      Enter with a temporary account to explore the app and test its features.
+                    </Text>
+                    {testAccountError ? (
+                      <Text style={styles.testAccountError}>{testAccountError}</Text>
+                    ) : null}
+                  </View>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={isCreatingTestAccount}
+                    onPress={() => void handleCreateTestAccount()}
+                    style={[
+                      styles.testAccountButton,
+                      isCreatingTestAccount && styles.testAccountButtonDisabled,
+                    ]}
+                  >
+                    {isCreatingTestAccount ? (
+                      <ActivityIndicator size="small" color={Colors.buttonTextDark} />
+                    ) : (
+                      <Text style={styles.testAccountButtonText}>Use test account</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
+          )}
+          {isAuthModalOpen && (
+            <AuthModal
+              visible={isAuthModalOpen}
+              onClose={() => setIsAuthModalOpen(false)}
+              onOpenTerms={handleOpenTerms}
+              onSuccess={handleAuthSuccess}
+              onResendConfirmation={resendSignupConfirmation}
+              onSubmit={handleAuthSubmit}
+            />
+          )}
+          <AboutModal
+            visible={isAboutModalOpen}
+            onClose={() => setIsAboutModalOpen(false)}
+          />
+        </View>
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <View style={styles.outerBackground}>
@@ -1732,35 +1833,6 @@ export default function App() {
               )}
 
               {Platform.OS === 'web' && <PWAInstallButton />}
-
-              {__DEV__ && !currentUser && !isLoading && (
-                <View style={styles.testAccountBanner}>
-                  <View style={styles.testAccountCopy}>
-                    <Text style={styles.testAccountTitle}>Pre-launch testing</Text>
-                    <Text style={styles.testAccountDescription}>
-                      Enter with a temporary account to explore the app and test its features.
-                    </Text>
-                    {testAccountError ? (
-                      <Text style={styles.testAccountError}>{testAccountError}</Text>
-                    ) : null}
-                  </View>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={isCreatingTestAccount}
-                    onPress={() => void handleCreateTestAccount()}
-                    style={[
-                      styles.testAccountButton,
-                      isCreatingTestAccount && styles.testAccountButtonDisabled,
-                    ]}
-                  >
-                    {isCreatingTestAccount ? (
-                      <ActivityIndicator size="small" color={Colors.buttonTextDark} />
-                    ) : (
-                      <Text style={styles.testAccountButtonText}>Use test account</Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
-              )}
 
               {/* Active Filter Indicators */}
               {!showAdminDashboard && !!(selectedTagFilter || searchQuery) && (
@@ -2150,6 +2222,53 @@ const styles = StyleSheet.create({
   testAccountButtonText: {
     color: Colors.buttonTextDark,
     fontSize: 13,
+    fontWeight: '800',
+  },
+  accessScreen: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  accessBrand: {
+    color: Colors.cyanPrimary,
+    fontSize: 32,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  accessTitle: {
+    color: Colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: 20,
+    textAlign: 'center',
+  },
+  accessDescription: {
+    color: Colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 10,
+    maxWidth: 420,
+    textAlign: 'center',
+  },
+  accessError: {
+    color: '#FF6B6B',
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  accessButton: {
+    alignItems: 'center',
+    backgroundColor: Colors.cyanPrimary,
+    borderRadius: 24,
+    justifyContent: 'center',
+    marginTop: 24,
+    minHeight: 48,
+    paddingHorizontal: 24,
+  },
+  accessButtonText: {
+    color: Colors.buttonTextDark,
+    fontSize: 14,
     fontWeight: '800',
   },
   filterBar: {

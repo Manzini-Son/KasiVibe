@@ -428,13 +428,11 @@ export async function stopImpersonation(): Promise<void> {
   impersonationClient = null;
 }
 
-export async function loadProfiles(currentUserId?: string): Promise<UserProfile[]> {
-  const { data: blockData, error: blockError } = currentUserId
-    ? await getClient()
-        .from('user_blocks')
-        .select('blocked_id')
-        .eq('blocker_id', currentUserId)
-    : { data: [], error: null };
+export async function loadProfiles(currentUserId: string): Promise<UserProfile[]> {
+  const { data: blockData, error: blockError } = await getClient()
+    .from('user_blocks')
+    .select('blocked_id')
+    .eq('blocker_id', currentUserId);
   throwIfError(blockError);
   const blockedIds = new Set(
     ((blockData || []) as { blocked_id: string }[]).map((block) => block.blocked_id)
@@ -598,10 +596,7 @@ function toSharedPost(row: PostRow, author: UserProfile): SharedPost {
   };
 }
 
-export async function loadPosts(
-  profiles: UserProfile[],
-  currentUserId?: string
-): Promise<Post[]> {
+export async function loadPosts(profiles: UserProfile[], currentUserId: string): Promise<Post[]> {
   const { data, error } = await getClient()
     .from('posts')
     .select('*')
@@ -612,7 +607,7 @@ export async function loadPosts(
   const rows = (data || []) as PostRow[];
   const reactionsByPost = new Map<string, Set<'sharp' | 'boza' | 'heart'>>();
   const viewedPostIds = new Set<string>();
-  if (currentUserId && rows.length > 0) {
+  if (rows.length > 0) {
     const [reactionResult, viewsResult] = await Promise.all([
       getClient()
         .from('post_reactions')
