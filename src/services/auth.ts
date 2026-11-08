@@ -1,6 +1,8 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
 import {
   AuthUser,
   Comment,
@@ -1296,6 +1298,18 @@ function mimeTypeFromExtension(extension: string): string | undefined {
   return knownMimeTypes[extension];
 }
 
+async function readMediaFile(uri: string): Promise<ArrayBuffer> {
+  if (Platform.OS !== 'web') {
+    return new File(uri).arrayBuffer();
+  }
+
+  const response = await fetch(uri);
+  if (!response.ok) {
+    throw new Error(`Could not read the selected file (HTTP ${response.status}).`);
+  }
+  return response.arrayBuffer();
+}
+
 async function uploadMedia(
   bucket: 'avatars' | 'post-media',
   userId: string,
@@ -1303,18 +1317,13 @@ async function uploadMedia(
   fileName?: string,
   mimeType?: string
 ): Promise<string> {
-  const response = await fetch(uri);
-  if (!response.ok) {
-    throw new Error(`Could not read the selected file (HTTP ${response.status}).`);
-  }
-
   const uriExtension = getFileExtension(fileName || uri);
   const extension = uriExtension === 'bin' ? extensionFromMimeType(mimeType) : uriExtension;
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
   const { data, error } = await getClient()
     .storage
     .from(bucket)
-    .upload(path, await response.arrayBuffer(), {
+    .upload(path, await readMediaFile(uri), {
       contentType: mimeType || (extension === 'bin' ? 'application/octet-stream' : undefined),
       upsert: false,
     });
@@ -1338,12 +1347,7 @@ async function uploadPostMedia(
     );
   }
 
-  const fileResponse = await fetch(uri);
-  if (!fileResponse.ok) {
-    throw new Error(`Could not read the selected file (HTTP ${fileResponse.status}).`);
-  }
-
-  const file = await fileResponse.arrayBuffer();
+  const file = await readMediaFile(uri);
   if (file.byteLength === 0) {
     throw new Error('The selected media file is empty.');
   }
