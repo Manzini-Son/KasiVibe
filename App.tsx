@@ -62,6 +62,7 @@ import {
   ContentReportTargetType,
   createContentReport,
   recordPostView,
+  hydrateAuthSessionFromUrl,
   restoreUserProfile,
   resendSignupConfirmation,
   signIn,
@@ -141,6 +142,16 @@ export default function App() {
 
   useEffect(() => {
     let isMounted = true;
+
+    const hydrateAuthSession = async () => {
+      try {
+        await hydrateAuthSessionFromUrl();
+      } catch (error) {
+        console.warn('Could not hydrate Supabase auth session from the current URL.', error);
+      }
+    };
+
+    void hydrateAuthSession();
 
     const loadAppData = async () => {
       if (!supabase) {

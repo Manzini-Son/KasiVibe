@@ -31,10 +31,46 @@ export const supabase = isSupabaseConfigured
         storage: AsyncStorage,
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: true,
       },
     })
   : null;
+
+export async function hydrateAuthSessionFromUrl(): Promise<void> {
+  if (!supabase || typeof window === 'undefined') {
+    return;
+  }
+
+  const url = new URL(window.location.href);
+  const hasAuthParams =
+    url.searchParams.has('code') ||
+    url.searchParams.has('token_hash') ||
+    url.searchParams.has('access_token') ||
+    url.hash.includes('access_token') ||
+    url.hash.includes('refresh_token') ||
+    url.hash.includes('type=');
+
+  if (!hasAuthParams) {
+    return;
+  }
+
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (data.session) {
+    return;
+  }
+
+  const queryCode = url.searchParams.get('code');
+  if (queryCode) {
+    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(queryCode);
+    if (exchangeError) {
+      throw new Error(exchangeError.message);
+    }
+  }
+}
 
 let impersonationToken: string | null = null;
 let impersonationClient: ReturnType<typeof createClient> | null = null;
