@@ -12,7 +12,7 @@ KasiVibe uses Supabase Auth and Postgres for account registration, profiles, fee
 
 1. Create a Supabase project and copy `.env.example` to `.env.local`.
 2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from the Supabase project's Connect/API settings. These are client-side values; never put a `service_role` key in the app.
-   For Vercel deployments, also add both variables in **Project Settings → Environment Variables** for each environment you deploy (Production and, if used, Preview), then redeploy. Expo embeds `EXPO_PUBLIC_` values when it builds the web bundle; the ignored local `.env.local` file is not deployed.
+   For Vercel deployments, add those `EXPO_PUBLIC_` variables and `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` in **Project Settings → Environment Variables** for each environment you deploy (Production and, if used, Preview), then redeploy. The latter two are read by the email-confirmation API route at runtime. Expo embeds `EXPO_PUBLIC_` values when it builds the web bundle; the ignored local `.env.local` file is not deployed.
 3. Apply all SQL migrations in [`supabase/migrations`](./supabase/migrations) in timestamp order in the Supabase SQL Editor. They create the core schema, social interactions, and direct messaging, and disable new post-media uploads to Supabase Storage.
 4. Configure Cloudflare R2 and deploy the media Worker:
    - Create the R2 bucket with `npx wrangler r2 bucket create kasivibe-post-media`.
@@ -37,7 +37,13 @@ KasiVibe uses Supabase Auth and Postgres for account registration, profiles, fee
 
    Save the settings. SMTP credentials belong only in the Supabase dashboard, not in this app. See [Resend's Supabase SMTP guide](https://resend.com/docs/send-with-supabase-smtp) and the [Supabase SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp).
 7. In **Authentication → Providers → Email**, make sure email/password sign-in and **Confirm email** are enabled. The local value `enable_confirmations = false` in [`supabase/config.toml`](./supabase/config.toml) is for local development only and does not change the hosted project.
-8. In **Authentication → URL Configuration**, set **Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Add only the additional local or mobile callback URLs you actually use. The app currently sends confirmation links to the configured site URL; after confirming, users can return to the app and sign in.
+8. In **Authentication → URL Configuration**, set **Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Add only the additional local or mobile callback URLs you actually use. In **Authentication → Email → Templates → Confirm signup**, set the confirmation link to:
+
+   ```html
+   <a href="https://www.kasivibe.co.za/api/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm your email</a>
+   ```
+
+   The Vercel route verifies the token hash with Supabase Auth and redirects verified users to the site. After confirming, users can sign in to the app.
 9. Restart Expo after setting environment variables:
 
    ```bash
