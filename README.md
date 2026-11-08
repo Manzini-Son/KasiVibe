@@ -40,10 +40,10 @@ KasiVibe uses Supabase Auth and Postgres for account registration, profiles, fee
 8. In **Authentication → URL Configuration**, set **Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Add only the additional local or mobile callback URLs you actually use. In **Authentication → Email → Templates → Confirm signup**, set the confirmation link to:
 
    ```html
-   <a href="https://www.kasivibe.co.za/api/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm your email</a>
+   <a href="{{ .ConfirmationURL }}">Confirm your email</a>
    ```
 
-   The Vercel route verifies the token hash with Supabase Auth and redirects verified users to the site. After confirming, users can sign in to the app.
+   Supabase verifies the confirmation token and redirects the user to the Site URL. Use `{{ .ConfirmationURL }}` rather than the app's `/api/auth/confirm` route: that route only runs on Vercel and is not included in the static Apache/shared-hosting export. After changing the template, ask users with pending accounts to request a new confirmation email, then open the newest link.
 9. Restart Expo after setting environment variables:
 
    ```bash
