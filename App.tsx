@@ -39,6 +39,7 @@ import { ReportModal } from './src/components/ReportModal';
 import { DesktopSidebar } from './src/components/DesktopSidebar';
 import { DesktopWidgets } from './src/components/DesktopWidgets';
 import { PWAInstallButton } from './src/components/PWAInstallButton';
+import { AdminDashboard } from './src/components/AdminDashboard';
 import { getSuggestedProfilesByEngagement } from './src/utils/engagement';
 import { formatTimeAgo } from './src/utils/timeAgo';
 import {
@@ -108,6 +109,9 @@ export default function App() {
   const [isThreadLoading, setIsThreadLoading] = useState(false);
   const [messagesError, setMessagesError] = useState('');
   const [activeTab, setActiveTab] = useState<'HOME' | 'TRENDING' | 'EXPLORE'>('HOME');
+  const [isAdminDashboard, setIsAdminDashboard] = useState(false);
+  const [onlineProfiles, setOnlineProfiles] = useState(0);
+  const [onlinePresenceError, setOnlinePresenceError] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [feedError, setFeedError] = useState('');
@@ -116,6 +120,8 @@ export default function App() {
   const [pendingInteractions, setPendingInteractions] = useState<Set<string>>(new Set());
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const showAdminDashboard =
+    isAdminDashboard && !!currentUser?.isAdmin && !impersonatingAdmin;
 
   // Modal States
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -139,6 +145,55 @@ export default function App() {
   const activeCommentPostId = useRef<string | null>(null);
   const messageViewRequestId = useRef(0);
   const pendingPostViews = useRef(new Set<string>());
+
+  useEffect(() => {
+    const client = supabase;
+    const presenceUserId = impersonatingAdmin?.id || currentUser?.id;
+    const canViewPresence = !!currentUser?.isAdmin && !impersonatingAdmin;
+    if (!client || !presenceUserId) {
+      setOnlineProfiles(0);
+      setOnlinePresenceError('');
+      return;
+    }
+
+    const channel = client.channel('admin-dashboard-presence', {
+      config: {
+        private: true,
+        presence: { key: presenceUserId },
+      },
+    });
+
+    if (canViewPresence) {
+      channel.on('presence', { event: 'sync' }, () => {
+        setOnlineProfiles(Object.keys(channel.presenceState()).length);
+      });
+    }
+
+    channel.subscribe(async (status, error) => {
+      if (status === 'SUBSCRIBED') {
+        try {
+          await channel.track({ user_id: presenceUserId });
+          if (canViewPresence) setOnlinePresenceError('');
+        } catch (trackError) {
+          console.error('Could not publish online presence.', trackError);
+          if (canViewPresence) {
+            setOnlineProfiles(0);
+            setOnlinePresenceError('Live online counts are unavailable right now.');
+          }
+        }
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error('Could not connect to online presence.', error);
+        if (canViewPresence) {
+          setOnlineProfiles(0);
+          setOnlinePresenceError('Live online counts are unavailable right now.');
+        }
+      }
+    });
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [currentUser?.id, currentUser?.isAdmin, impersonatingAdmin?.id]);
 
   useEffect(() => {
     let isMounted = true;
@@ -292,7 +347,7 @@ export default function App() {
     };
 
     const channel = client
-      .channel('kasivibe-live-feed')
+      .channel('kasivibe-live-feed', { config: { private: true } })
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'posts' },
@@ -1601,7 +1656,12 @@ export default function App() {
             {(isDesktop || isTablet) && (
               <DesktopSidebar
                 activeTab={activeTab}
-                onSelectTab={setActiveTab}
+                isAdminDashboard={showAdminDashboard}
+                onSelectTab={(tab) => {
+                  setIsAdminDashboard(false);
+                  setActiveTab(tab);
+                }}
+                onOpenAdminDashboard={() => setIsAdminDashboard(true)}
                 unreadMessagesCount={unreadCount}
                 onOpenMessages={handleOpenMessages}
                 onOpenCreatePost={handleOpenCreatePost}
@@ -1641,7 +1701,16 @@ export default function App() {
                   onOpenCreatePost={handleOpenCreatePost}
                   onOpenMessages={handleOpenMessages}
                   activeTab={activeTab}
-                  onSelectTab={setActiveTab}
+                  onSelectTab={(tab) => {
+                    setIsAdminDashboard(false);
+                    setActiveTab(tab);
+                  }}
+                  onOpenAdminDashboard={
+                    currentUser?.isAdmin && !impersonatingAdmin
+                      ? () => setIsAdminDashboard(true)
+                      : undefined
+                  }
+                  hideSearch={showAdminDashboard}
                   onOpenProfile={() => handleOpenProfile()}
                   currentUserAvatar={currentUser?.avatarUrl}
                   searchQuery={searchQuery}
@@ -1653,7 +1722,7 @@ export default function App() {
               )}
 
               {isTablet && (
-                <SearchBar
+                !showAdminDashboard && <SearchBar
                   searchQuery={searchQuery}
                   onSearchChange={setSearchQuery}
                   profiles={allProfiles}
@@ -1694,7 +1763,7 @@ export default function App() {
               )}
 
               {/* Active Filter Indicators */}
-              {!!(selectedTagFilter || searchQuery) && (
+              {!showAdminDashboard && !!(selectedTagFilter || searchQuery) && (
                 <View style={styles.filterBar}>
                   <Text style={styles.filterText}>
                     {selectedTagFilter ? `Tag: ${selectedTagFilter}` : ''}
@@ -1714,88 +1783,94 @@ export default function App() {
                 </View>
               )}
 
-              {/* Feed List */}
-              <FlatList
-                data={filteredPosts}
-                keyExtractor={(item) => item.id}
-                renderItem={({ item }) => (
-                  <PostCard
-                    post={item}
-                    onToggleBoza={handleToggleBoza}
-                    onToggleHeart={handleToggleHeart}
-                    onOpenComments={handleOpenComments}
-                    onView={handleViewPost}
-                    onSelectHashtag={(tag) => setSelectedTagFilter(tag)}
-                    onToggleFollow={handleToggleFollow}
-                    onBlockUser={handleBlockUser}
-                    onOpenAuthorProfile={handleOpenAuthorProfile}
-                    currentUserId={currentUser?.id}
-                    canImpersonate={!!currentUser?.isAdmin && !impersonatingAdmin}
-                    onImpersonate={handleOpenImpersonation}
-                    onReport={handleOpenReport}
-                    onEditPost={handleEditPost}
-                    onRemovePost={handleRemovePost}
-                    onSharePost={handleOpenShare}
-                    pendingInteractions={pendingInteractions}
-                  />
-                )}
-                contentContainerStyle={styles.feedContent}
-                ListEmptyComponent={
-                  <View style={styles.emptyState}>
-                    {isLoading ? (
-                      <ActivityIndicator size="large" color={Colors.cyanPrimary} />
-                    ) : (
-                      <>
-                        <Text style={styles.emptyTitle}>
-                          {feedError
-                            ? isSupabaseConfigured
-                              ? 'Could not load KasiVibe'
-                              : 'KasiVibe is not connected yet'
-                            : posts.length > 0
-                              ? 'No posts match your filters'
-                              : 'Your feed starts here'}
-                        </Text>
-                        <Text style={styles.emptyMessage}>
-                          {feedError ||
-                            (posts.length > 0
-                              ? 'Try clearing the active filters or search.'
-                              : 'Share a moment from your community, or come back when someone posts.')}
-                        </Text>
-                        {feedError ? (
-                          isSupabaseConfigured && (
-                            <TouchableOpacity style={styles.emptyAction} onPress={onRefresh}>
-                              <Text style={styles.emptyActionText}>Try again</Text>
+              {showAdminDashboard ? (
+                <AdminDashboard
+                  onlineProfiles={onlineProfiles}
+                  onlineError={onlinePresenceError}
+                />
+              ) : (
+                <FlatList
+                  data={filteredPosts}
+                  keyExtractor={(item) => item.id}
+                  renderItem={({ item }) => (
+                    <PostCard
+                      post={item}
+                      onToggleBoza={handleToggleBoza}
+                      onToggleHeart={handleToggleHeart}
+                      onOpenComments={handleOpenComments}
+                      onView={handleViewPost}
+                      onSelectHashtag={(tag) => setSelectedTagFilter(tag)}
+                      onToggleFollow={handleToggleFollow}
+                      onBlockUser={handleBlockUser}
+                      onOpenAuthorProfile={handleOpenAuthorProfile}
+                      currentUserId={currentUser?.id}
+                      canImpersonate={!!currentUser?.isAdmin && !impersonatingAdmin}
+                      onImpersonate={handleOpenImpersonation}
+                      onReport={handleOpenReport}
+                      onEditPost={handleEditPost}
+                      onRemovePost={handleRemovePost}
+                      onSharePost={handleOpenShare}
+                      pendingInteractions={pendingInteractions}
+                    />
+                  )}
+                  contentContainerStyle={styles.feedContent}
+                  ListEmptyComponent={
+                    <View style={styles.emptyState}>
+                      {isLoading ? (
+                        <ActivityIndicator size="large" color={Colors.cyanPrimary} />
+                      ) : (
+                        <>
+                          <Text style={styles.emptyTitle}>
+                            {feedError
+                              ? isSupabaseConfigured
+                                ? 'Could not load KasiVibe'
+                                : 'KasiVibe is not connected yet'
+                              : posts.length > 0
+                                ? 'No posts match your filters'
+                                : 'Your feed starts here'}
+                          </Text>
+                          <Text style={styles.emptyMessage}>
+                            {feedError ||
+                              (posts.length > 0
+                                ? 'Try clearing the active filters or search.'
+                                : 'Share a moment from your community, or come back when someone posts.')}
+                          </Text>
+                          {feedError ? (
+                            isSupabaseConfigured && (
+                              <TouchableOpacity style={styles.emptyAction} onPress={onRefresh}>
+                                <Text style={styles.emptyActionText}>Try again</Text>
+                              </TouchableOpacity>
+                            )
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.emptyAction}
+                              onPress={currentUser ? handleOpenCreatePost : () => setIsAuthModalOpen(true)}
+                            >
+                              <Text style={styles.emptyActionText}>
+                                {currentUser ? 'Create a post' : 'Create your profile'}
+                              </Text>
                             </TouchableOpacity>
-                          )
-                        ) : (
-                          <TouchableOpacity
-                            style={styles.emptyAction}
-                            onPress={currentUser ? handleOpenCreatePost : () => setIsAuthModalOpen(true)}
-                          >
-                            <Text style={styles.emptyActionText}>
-                              {currentUser ? 'Create a post' : 'Create your profile'}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-                      </>
-                    )}
-                  </View>
-                }
-                refreshControl={
-                  <RefreshControl
-                    refreshing={isRefreshing}
-                    onRefresh={onRefresh}
-                    tintColor={Colors.cyanPrimary}
-                    colors={[Colors.cyanPrimary]}
-                  />
-                }
-                showsVerticalScrollIndicator={true}
-                persistentScrollbar={true}
-              />
+                          )}
+                        </>
+                      )}
+                    </View>
+                  }
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={isRefreshing}
+                      onRefresh={onRefresh}
+                      tintColor={Colors.cyanPrimary}
+                      colors={[Colors.cyanPrimary]}
+                    />
+                  }
+                  showsVerticalScrollIndicator={true}
+                  persistentScrollbar={true}
+                />
+              )}
             </View>
 
             {/* Desktop Right Widgets Column */}
-            {isDesktop && (
+            {isDesktop && !showAdminDashboard && (
               <DesktopWidgets
                 suggestedUsers={dynamicallySuggestedCreators}
                 trendingTopics={trendingTopics}

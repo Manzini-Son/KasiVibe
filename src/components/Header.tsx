@@ -13,6 +13,8 @@ interface HeaderProps {
   activeTab: 'HOME' | 'TRENDING' | 'EXPLORE';
   onSelectTab: (tab: 'HOME' | 'TRENDING' | 'EXPLORE') => void;
   onOpenProfile?: () => void;
+  onOpenAdminDashboard?: () => void;
+  hideSearch?: boolean;
   currentUserAvatar?: string;
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -28,6 +30,8 @@ export const Header: React.FC<HeaderProps> = ({
   activeTab,
   onSelectTab,
   onOpenProfile,
+  onOpenAdminDashboard,
+  hideSearch = false,
   currentUserAvatar,
   searchQuery,
   onSearchChange,
@@ -70,29 +74,41 @@ export const Header: React.FC<HeaderProps> = ({
           <KasiLogo />
         </View>
 
-        {/* Right Messages/Paper-plane Button with Badge */}
-        <TouchableOpacity
-          style={styles.messagesButton}
-          onPress={onOpenMessages}
-          activeOpacity={0.7}
-          accessibilityLabel="Mail"
-        >
-          <View style={styles.paperPlaneContainer}>
-            <Ionicons
-              name="paper-plane-sharp"
-              size={22}
-              color={Colors.cyanPrimary}
-              style={styles.planeIcon}
-            />
-            {unreadMessagesCount > 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>
-                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
-                </Text>
-              </View>
-            )}
-          </View>
-        </TouchableOpacity>
+        <View style={styles.rightActionGroup}>
+          {onOpenAdminDashboard && (
+            <TouchableOpacity
+              style={styles.adminButton}
+              onPress={onOpenAdminDashboard}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Admin dashboard"
+            >
+              <Feather name="bar-chart-2" size={20} color={Colors.cyanPrimary} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.messagesButton}
+            onPress={onOpenMessages}
+            activeOpacity={0.7}
+            accessibilityLabel="Mail"
+          >
+            <View style={styles.paperPlaneContainer}>
+              <Ionicons
+                name="paper-plane-sharp"
+                size={22}
+                color={Colors.cyanPrimary}
+                style={styles.planeIcon}
+              />
+              {unreadMessagesCount > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Navigation Sub-header / Tabs */}
@@ -115,13 +131,15 @@ export const Header: React.FC<HeaderProps> = ({
         })}
       </View>
 
-      <SearchBar
-        searchQuery={searchQuery}
-        onSearchChange={onSearchChange}
-        profiles={profiles}
-        currentUserId={currentUserId}
-        onOpenProfile={onOpenUserProfile}
-      />
+      {!hideSearch && (
+        <SearchBar
+          searchQuery={searchQuery}
+          onSearchChange={onSearchChange}
+          profiles={profiles}
+          currentUserId={currentUserId}
+          onOpenProfile={onOpenUserProfile}
+        />
+      )}
     </View>
   );
 };
@@ -147,6 +165,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  rightActionGroup: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  adminButton: {
+    alignItems: 'center',
+    height: 38,
+    justifyContent: 'center',
+    width: 38,
   },
   addButton: {
     width: 36,

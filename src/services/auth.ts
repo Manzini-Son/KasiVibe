@@ -465,6 +465,39 @@ export async function loadProfiles(currentUserId?: string): Promise<UserProfile[
     }));
 }
 
+export interface AdminMetrics {
+  totalProfiles: number;
+  totalPosts: number;
+  newProfilesLast7Days: number;
+}
+
+export async function loadAdminMetrics(): Promise<AdminMetrics> {
+  const { data: isAdmin, error: adminError } = await getBaseClient().rpc('is_current_admin');
+  throwIfError(adminError);
+  if (!isAdmin) {
+    throw new Error('Administrator access is required to view KasiVibe metrics.');
+  }
+
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const [profilesResult, postsResult, recentProfilesResult] = await Promise.all([
+    getBaseClient().from('profiles').select('id', { count: 'exact', head: true }),
+    getBaseClient().from('posts').select('id', { count: 'exact', head: true }),
+    getBaseClient()
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .gte('created_at', sevenDaysAgo),
+  ]);
+  throwIfError(profilesResult.error);
+  throwIfError(postsResult.error);
+  throwIfError(recentProfilesResult.error);
+
+  return {
+    totalProfiles: profilesResult.count ?? 0,
+    totalPosts: postsResult.count ?? 0,
+    newProfilesLast7Days: recentProfilesResult.count ?? 0,
+  };
+}
+
 export async function loadBlockedProfiles(userId: string): Promise<UserProfile[]> {
   const { data, error } = await getClient()
     .from('user_blocks')

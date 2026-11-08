@@ -7,7 +7,9 @@ import { AuthUser } from '../types';
 
 interface DesktopSidebarProps {
   activeTab: 'HOME' | 'TRENDING' | 'EXPLORE';
+  isAdminDashboard: boolean;
   onSelectTab: (tab: 'HOME' | 'TRENDING' | 'EXPLORE') => void;
+  onOpenAdminDashboard: () => void;
   unreadMessagesCount: number;
   onOpenMessages: () => void;
   onOpenCreatePost: () => void;
@@ -19,7 +21,9 @@ interface DesktopSidebarProps {
 
 export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   activeTab,
+  isAdminDashboard,
   onSelectTab,
+  onOpenAdminDashboard,
   unreadMessagesCount,
   onOpenMessages,
   onOpenCreatePost,
@@ -87,6 +91,26 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
             Explore
           </Text>
         </TouchableOpacity>
+
+        {currentUser?.isAdmin && (
+          <TouchableOpacity
+            style={[styles.navItem, isAdminDashboard && styles.navItemActive]}
+            onPress={onOpenAdminDashboard}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+          >
+            <View style={styles.navIcon}>
+              <Feather
+                name="bar-chart-2"
+                size={20}
+                color={isAdminDashboard ? Colors.cyanPrimary : Colors.textSecondary}
+              />
+            </View>
+            <Text style={[styles.navText, isAdminDashboard && styles.navTextActive]}>
+              Admin dashboard
+            </Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={styles.navItem}
