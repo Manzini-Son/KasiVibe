@@ -126,14 +126,20 @@ function requireOwner(user, ownerId) {
 
 function withUploadLimit(body, type) {
   let uploadedBytes = 0;
-  let firstChunkInspected = false;
+  const mediaHeader = new Uint8Array(12);
+  let mediaHeaderBytes = 0;
+  let mediaHeaderInspected = false;
   const limitedBody = body.pipeThrough(
     new TransformStream({
       transform(chunk, controller) {
-        if (!firstChunkInspected) {
-          firstChunkInspected = true;
-          const bytes = new Uint8Array(chunk.slice(0, 16));
-          if (!validateMediaMagicBytes(bytes, type)) {
+        if (!mediaHeaderInspected) {
+          const bytesToCopy = Math.min(mediaHeader.length - mediaHeaderBytes, chunk.byteLength);
+          mediaHeader.set(chunk.subarray(0, bytesToCopy), mediaHeaderBytes);
+          mediaHeaderBytes += bytesToCopy;
+          if (mediaHeaderBytes === mediaHeader.length) {
+            mediaHeaderInspected = true;
+          }
+          if (mediaHeaderInspected && !validateMediaMagicBytes(mediaHeader, type)) {
             throw new InvalidMediaContentError('The uploaded file content does not match the declared media format.');
           }
         }
@@ -143,9 +149,58 @@ function withUploadLimit(body, type) {
         }
         controller.enqueue(chunk);
       },
+      flush() {
+        if (uploadedBytes > 0 && !mediaHeaderInspected) {
+          throw new InvalidMediaContentError('The uploaded file content does not match the declared media format.');
+        }
+      },
     })
   );
   return { body: limitedBody, getUploadedBytes: () => uploadedBytes };
+}
+
+async function readUploadBody(body, type) {
+  const reader = body.getReader();
+  const chunks = [];
+  const mediaHeader = new Uint8Array(12);
+  let mediaHeaderBytes = 0;
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_UPLOAD_BYTES) {
+        throw new MediaTooLargeError('Media files must be 50 MB or smaller.');
+      }
+
+      if (mediaHeaderBytes < mediaHeader.length) {
+        const bytesToCopy = Math.min(mediaHeader.length - mediaHeaderBytes, value.byteLength);
+        mediaHeader.set(value.subarray(0, bytesToCopy), mediaHeaderBytes);
+        mediaHeaderBytes += bytesToCopy;
+        if (
+          mediaHeaderBytes === mediaHeader.length &&
+          !validateMediaMagicBytes(mediaHeader, type)
+        ) {
+          throw new InvalidMediaContentError('The uploaded file content does not match the declared media format.');
+        }
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    await reader.cancel(error);
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes > 0 && mediaHeaderBytes < mediaHeader.length) {
+    throw new InvalidMediaContentError('The uploaded file content does not match the declared media format.');
+  }
+
+  return new Blob(chunks);
 }
 
 async function handleUpload(request, env, user, headers) {
@@ -155,8 +210,15 @@ async function handleUpload(request, env, user, headers) {
     return jsonResponse({ error: 'This media format is not supported.' }, 415, headers);
   }
 
-  const declaredLength = Number(request.headers.get('Content-Length'));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_UPLOAD_BYTES) {
+  const contentLength = request.headers.get('Content-Length');
+  const declaredLength = contentLength === null ? null : Number(contentLength);
+  if (
+    declaredLength !== null &&
+    (!Number.isSafeInteger(declaredLength) || declaredLength < 0)
+  ) {
+    return jsonResponse({ error: 'The upload has an invalid Content-Length.' }, 400, headers);
+  }
+  if (declaredLength !== null && declaredLength > MAX_UPLOAD_BYTES) {
     return jsonResponse({ error: 'Media files must be 50 MB or smaller.' }, 413, headers);
   }
   if (!request.body) {
@@ -168,14 +230,29 @@ async function handleUpload(request, env, user, headers) {
   if (owner.error) return jsonResponse({ error: owner.error }, owner.status, headers);
 
   const key = `posts/${owner.ownerId}/${crypto.randomUUID()}.${extension}`;
-  const limitedBody = withUploadLimit(request.body, type);
+  let uploadedBytes = 0;
   try {
-    await env.POST_MEDIA.put(key, limitedBody.body, {
+    const options = {
       httpMetadata: {
         contentType: type,
         cacheControl: 'public, max-age=31536000, immutable',
       },
-    });
+    };
+
+    if (declaredLength === null) {
+      const bytes = await readUploadBody(request.body, type);
+      uploadedBytes = bytes.size;
+      await env.POST_MEDIA.put(key, bytes, options);
+    } else {
+      const limitedBody = withUploadLimit(request.body, type);
+      const fixedLength = new FixedLengthStream(declaredLength);
+      const writePromise = env.POST_MEDIA.put(key, fixedLength.readable, options);
+      await Promise.all([
+        limitedBody.body.pipeTo(fixedLength.writable),
+        writePromise,
+      ]);
+      uploadedBytes = limitedBody.getUploadedBytes();
+    }
   } catch (error) {
     if (error instanceof InvalidMediaContentError) {
       return jsonResponse({ error: error.message }, 400, headers);
@@ -186,7 +263,7 @@ async function handleUpload(request, env, user, headers) {
     throw error;
   }
 
-  if (limitedBody.getUploadedBytes() === 0) {
+  if (uploadedBytes === 0) {
     await env.POST_MEDIA.delete(key);
     return jsonResponse({ error: 'The selected media file is empty.' }, 400, headers);
   }
