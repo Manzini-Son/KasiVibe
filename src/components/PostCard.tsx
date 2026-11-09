@@ -4,6 +4,7 @@ import {
   Text,
   Image,
   TouchableOpacity,
+  ScrollView,
   StyleSheet,
   Alert,
   Linking,
@@ -89,6 +90,20 @@ export const PostCard: React.FC<PostCardProps> = ({
   const hasMedia = !!post.mediaUrl && post.mediaType !== 'none';
   const hasLink = !!post.linkUrl;
   const hasContent = !!post.content;
+  const captionContent = (
+    <>
+      {post.content}{' '}
+      {post.hashtags.map((tag, idx) => (
+        <Text
+          key={idx}
+          style={styles.hashtagText}
+          onPress={() => onSelectHashtag && onSelectHashtag(tag)}
+        >
+          {tag}{' '}
+        </Text>
+      ))}
+    </>
+  );
 
   return (
     <View
@@ -333,22 +348,26 @@ export const PostCard: React.FC<PostCardProps> = ({
       )}
       {hasContent && (
         <View style={styles.captionContainer}>
-          <Text
-            style={styles.captionText}
-            numberOfLines={isCaptionExpanded ? undefined : 3}
-            onPress={() => onView(post.id)}
-          >
-            {post.content}{' '}
-            {post.hashtags.map((tag, idx) => (
-              <Text
-                key={idx}
-                style={styles.hashtagText}
-                onPress={() => onSelectHashtag && onSelectHashtag(tag)}
-              >
-                {tag}{' '}
+          {isCaptionExpanded ? (
+            <ScrollView
+              style={styles.captionScrollView}
+              showsVerticalScrollIndicator
+              persistentScrollbar
+              nestedScrollEnabled
+            >
+              <Text style={styles.captionText} onPress={() => onView(post.id)}>
+                {captionContent}
               </Text>
-            ))}
-          </Text>
+            </ScrollView>
+          ) : (
+            <Text
+              style={styles.captionText}
+              numberOfLines={3}
+              onPress={() => onView(post.id)}
+            >
+              {captionContent}
+            </Text>
+          )}
           <View pointerEvents="none" style={styles.captionMeasurement}>
             <Text style={styles.captionText} onTextLayout={handleCaptionLayout}>
               {post.content}{' '}
@@ -723,6 +742,9 @@ const styles = StyleSheet.create({
   captionContainer: {
     marginBottom: 12,
     position: 'relative',
+  },
+  captionScrollView: {
+    maxHeight: 220,
   },
   captionMeasurement: {
     position: 'absolute',
