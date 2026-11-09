@@ -68,7 +68,7 @@ export const ImpersonationModal: React.FC<ImpersonationModalProps> = ({
             <Text style={styles.heading}>Start audited impersonation</Text>
           </View>
           <Text style={styles.description}>
-            You will act as @{target?.handle}. The server records your admin ID, this user,
+            You will act as {target?.handle ? `@${target.handle}` : target?.displayName}. The server records your admin ID, this user,
             the reason, timestamps, IP address, and database changes. Use this only for
             authorized support work.
           </Text>

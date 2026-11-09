@@ -80,7 +80,7 @@ let impersonationClient: ReturnType<typeof createClient> | null = null;
 export interface RegistrationDetails {
   email: string;
   password: string;
-  handle: string;
+  handle?: string;
   displayName: string;
   country: string;
   kasi: string;
@@ -119,7 +119,8 @@ export interface NewPost {
 
 interface ProfileRow {
   id: string;
-  handle: string;
+  handle: string | null;
+  handle_prompt_dismissed: boolean;
   display_name: string;
   avatar_url: string | null;
   bio: string | null;
@@ -208,7 +209,8 @@ export const sanitizeHandle = (raw: string): string => {
 function toUserProfile(row: ProfileRow): UserProfile {
   return {
     id: row.id,
-    handle: row.handle,
+    handle: row.handle || '',
+    handlePromptDismissed: row.handle_prompt_dismissed,
     displayName: row.display_name,
     avatarUrl: row.avatar_url || '',
     bio: row.bio || '',
@@ -257,8 +259,8 @@ export async function restoreUserProfile(userId: string, email: string): Promise
 
 export async function signUp(details: RegistrationDetails): Promise<RegistrationResult> {
   const client = getBaseClient();
-  const handle = sanitizeHandle(details.handle);
-  if (!/^[a-z0-9_]{3,30}$/.test(handle)) {
+  const handle = sanitizeHandle(details.handle || '');
+  if (handle && !/^[a-z0-9_]{3,30}$/.test(handle)) {
     throw new Error('Your handle must be 3–30 characters and use only letters, numbers, or underscores.');
   }
 
@@ -267,7 +269,7 @@ export async function signUp(details: RegistrationDetails): Promise<Registration
     password: details.password,
     options: {
       data: {
-        handle,
+        handle: handle || null,
         display_name: details.displayName.trim(),
         country: details.country.trim(),
         kasi: details.kasi.trim(),
@@ -850,23 +852,24 @@ export async function loadGroupShares(groupId: string): Promise<GroupSharePrevie
   if (authorIds.length === 0) return [];
   const { data: profiles, error: profilesError } = await getClient()
     .from('profiles')
-    .select('id, handle')
+    .select('id, handle, display_name')
     .in('id', authorIds);
   throwIfError(profilesError);
   const handlesById = new Map(
-    ((profiles || []) as { id: string; handle: string }[]).map((profile) => [
+    ((profiles || []) as { id: string; handle: string | null; display_name: string }[]).map((profile) => [
       profile.id,
-      profile.handle,
+      profile,
     ])
   );
   return rows.flatMap((share) => {
     const post = postsById.get(share.post_id);
-    const authorHandle = post ? handlesById.get(post.author_id) : undefined;
-    return post && authorHandle
+    const author = post ? handlesById.get(post.author_id) : undefined;
+    return post && author
       ? [{
           id: share.id,
           postId: post.id,
-          authorHandle,
+          authorHandle: author.handle || '',
+          authorName: author.display_name,
           content: post.content,
           mediaType: post.media_type,
           mediaUrl: post.media_url || undefined,
@@ -904,7 +907,7 @@ export async function loadPostComments(
   const [profileResult, likeResult] = await Promise.all([
     client
       .from('profiles')
-      .select('id, handle, avatar_url')
+      .select('id, handle, display_name, avatar_url')
       .in('id', [...new Set(rows.map((row) => row.author_id))]),
     currentUserId
       ? client
@@ -918,7 +921,12 @@ export async function loadPostComments(
   throwIfError(likeResult.error);
 
   const authors = new Map(
-    ((profileResult.data || []) as { id: string; handle: string; avatar_url: string | null }[])
+    ((profileResult.data || []) as {
+      id: string;
+      handle: string | null;
+      display_name: string;
+      avatar_url: string | null;
+    }[])
       .map((profile) => [profile.id, profile])
   );
   const likedCommentIds = new Set(
@@ -929,7 +937,7 @@ export async function loadPostComments(
     return {
       id: row.id,
       authorId: row.author_id,
-      authorName: author?.handle || 'Unknown user',
+      authorName: author?.display_name || author?.handle || 'Unknown user',
       authorAvatar: author?.avatar_url || '',
       text: row.content,
       timestamp: formatTimeAgo(row.created_at),
@@ -960,7 +968,7 @@ export async function createPostComment(
   return {
     id: row.id,
     authorId: user.id,
-    authorName: user.handle,
+    authorName: user.displayName || user.handle,
     authorAvatar: user.avatarUrl,
     text: trimmedContent,
     timestamp: formatTimeAgo(row.created_at),
@@ -1447,6 +1455,8 @@ async function removeUploadedPostMedia(mediaUrl: string): Promise<void> {
 export async function updateProfile(
   user: AuthUser,
   changes: {
+    handle?: string;
+    handlePromptDismissed?: boolean;
     bio: string;
     kasi: string;
     country?: string;
@@ -1456,6 +1466,11 @@ export async function updateProfile(
     avatarMimeType?: string;
   }
 ): Promise<AuthUser> {
+  const handle = changes.handle === undefined ? undefined : sanitizeHandle(changes.handle);
+  if (handle && !/^[a-z0-9_]{3,30}$/.test(handle)) {
+    throw new Error('Your handle must be 3–30 characters and use only letters, numbers, or underscores.');
+  }
+
   const avatarUrl = changes.avatarUri
     ? await uploadMedia(
         'avatars',
@@ -1466,15 +1481,29 @@ export async function updateProfile(
       )
     : user.avatarUrl;
 
+  const profileChanges: {
+    handle?: string | null;
+    handle_prompt_dismissed?: boolean;
+    bio: string;
+    kasi: string;
+    country: string;
+    display_name: string;
+    avatar_url: string | null;
+  } = {
+    bio: changes.bio,
+    kasi: changes.kasi,
+    country: changes.country || user.country || 'South Africa',
+    display_name: changes.displayName || user.displayName,
+    avatar_url: avatarUrl || null,
+  };
+  if (handle !== undefined) profileChanges.handle = handle || null;
+  if (changes.handlePromptDismissed !== undefined) {
+    profileChanges.handle_prompt_dismissed = changes.handlePromptDismissed;
+  }
+
   const { data, error } = await getClient()
     .from('profiles')
-    .update({
-      bio: changes.bio,
-      kasi: changes.kasi,
-      country: changes.country || user.country || 'South Africa',
-      display_name: changes.displayName || user.displayName,
-      avatar_url: avatarUrl || null,
-    })
+    .update(profileChanges)
     .eq('id', user.id)
     .select('*')
     .single();

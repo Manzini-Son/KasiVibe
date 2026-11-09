@@ -31,7 +31,6 @@ interface AuthModalProps {
     mode: 'SIGN_UP' | 'SIGN_IN';
     email: string;
     password: string;
-    handle: string;
     displayName: string;
     country: string;
     kasi: string;
@@ -54,7 +53,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [handle, setHandle] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -75,7 +73,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setEmail('');
     setPassword('');
     setShowPassword(false);
-    setHandle('');
     setDisplayName('');
     setDateOfBirth('');
     setAcceptedTerms(false);
@@ -195,8 +192,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
-    if (mode === 'SIGN_UP' && (!handle.trim() || !displayName.trim())) {
-      setErrorMessage('Please provide your Display Name and Handle.');
+    if (mode === 'SIGN_UP' && !displayName.trim()) {
+      setErrorMessage('Please provide your Display Name.');
       return;
     }
 
@@ -245,7 +242,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         mode,
         email: email.trim(),
         password,
-        handle: handle.trim(),
         displayName: displayName.trim(),
         country: selectedCountry,
         kasi: selectedKasi,
@@ -418,6 +414,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={displayName}
                   onChangeText={setDisplayName}
                 />
+                <Text style={styles.ageNotice}>
+                  A handle is optional. You can choose one from your profile after signing up.
+                </Text>
 
                 <Text style={styles.label}>Date of Birth (18+ only)</Text>
                 <TextInput
@@ -457,17 +456,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <Text style={styles.termsLink}>Terms and Conditions</Text>
                   </TouchableOpacity>
                 </TouchableOpacity>
-
-                {/* Handle / Username */}
-                <Text style={styles.label}>Handle / Username</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="username (e.g. thabo_kasi)"
-                  placeholderTextColor={Colors.textMuted}
-                  value={handle}
-                  onChangeText={setHandle}
-                  autoCapitalize="none"
-                />
 
                 {/* Country with Alphabetical Autocomplete Dropdown */}
                 <AutocompleteDropdown

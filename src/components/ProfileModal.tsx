@@ -31,6 +31,8 @@ interface ProfileModalProps {
   onBlockUser?: (userId: string, handle: string) => void;
   onUnblockUser?: (userId: string) => void;
   onUpdateProfile?: (updatedData: {
+    handle?: string;
+    handlePromptDismissed?: boolean;
     bio: string;
     kasi: string;
     country?: string;
@@ -68,11 +70,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [kasiInput, setKasiInput] = useState(user?.kasi || '');
   const [countryInput, setCountryInput] = useState(user?.country || 'South Africa');
   const [displayNameInput, setDisplayNameInput] = useState(user?.displayName || '');
+  const [handleInput, setHandleInput] = useState('');
+  const [suggestedHandleInput, setSuggestedHandleInput] = useState(() => {
+    const suggested = (user?.displayName || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 30);
+    return suggested.length >= 3 ? suggested : 'kasivibe_user';
+  });
   const [showAvatarOptions, setShowAvatarOptions] = useState(false);
 
   if (!user) return null;
 
   const isFollowing = 'isFollowing' in user ? !!user.isFollowing : false;
+  const shouldSuggestHandle =
+    isCurrentUser && !user.handle && !user.handlePromptDismissed;
+  const profileHandleLabel = user.handle ? `@${user.handle}` : user.displayName;
   const followersCount = user.followersCount || 0;
   const followingCount = user.followingCount || 0;
 
@@ -80,6 +94,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     if (onUpdateProfile) {
       try {
         await onUpdateProfile({
+          handle: handleInput.trim(),
+          handlePromptDismissed: true,
           bio: bioInput.trim(),
           kasi: kasiInput.trim(),
           country: countryInput.trim(),
@@ -96,6 +112,43 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       onUpdateBio(bioInput.trim(), kasiInput.trim());
     }
     setIsEditing(false);
+  };
+
+  const handleSaveSuggestedHandle = async () => {
+    if (!onUpdateProfile) return;
+    try {
+      await onUpdateProfile({
+        handle: suggestedHandleInput.trim(),
+        handlePromptDismissed: true,
+        bio: bioInput.trim(),
+        kasi: kasiInput.trim(),
+        country: countryInput.trim(),
+        displayName: displayNameInput.trim() || user.displayName,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Could not save handle',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
+  };
+
+  const handleDismissHandleSuggestion = async () => {
+    if (!onUpdateProfile) return;
+    try {
+      await onUpdateProfile({
+        handlePromptDismissed: true,
+        bio: user.bio,
+        kasi: user.kasi,
+        country: user.country,
+        displayName: user.displayName,
+      });
+    } catch (error) {
+      Alert.alert(
+        'Could not save your preference',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    }
   };
 
   const saveAvatar = async (uri: string, fileName?: string | null, mimeType?: string) => {
@@ -212,6 +265,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           setKasiInput(user.kasi || '');
                           setCountryInput(user.country || 'South Africa');
                           setDisplayNameInput(user.displayName || '');
+                          setHandleInput(user.handle || '');
                           setIsEditing(true);
                         }
                       }}
@@ -244,7 +298,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                         style={styles.messageButton}
                         onPress={() => onSendMessage(user)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Message @${user.handle}`}
+                        accessibilityLabel={`Message ${profileHandleLabel}`}
                       >
                         <Ionicons name="mail-outline" size={17} color={Colors.cyanPrimary} />
                       </TouchableOpacity>
@@ -271,9 +325,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       onBlockUser && (
                         <TouchableOpacity
                           style={styles.blockButton}
-                          onPress={() => onBlockUser(user.id, user.handle)}
+                          onPress={() => onBlockUser(user.id, user.handle || user.displayName)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Block @${user.handle}`}
+                          accessibilityLabel={`Block ${profileHandleLabel}`}
                         >
                           <Feather name="slash" size={14} color="#FF6B6B" />
                           <Text style={styles.blockButtonText}>Block</Text>
@@ -319,6 +373,44 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
             {/* Profile Info */}
             <View style={styles.profileDetails}>
+              {shouldSuggestHandle && !isEditing && (
+                <View style={styles.handleSuggestion}>
+                  <Text style={styles.handleSuggestionTitle}>Choose a handle (optional)</Text>
+                  <Text style={styles.handleSuggestionText}>
+                    You can use KasiVibe without one. Here is a suggestion you can change:
+                  </Text>
+                  <TextInput
+                    style={styles.editInput}
+                    value={suggestedHandleInput}
+                    onChangeText={setSuggestedHandleInput}
+                    placeholder="Your handle"
+                    placeholderTextColor={Colors.textMuted}
+                    autoCapitalize="none"
+                    maxLength={30}
+                    accessibilityLabel="Suggested handle"
+                  />
+                  <Text style={styles.handleSuggestionInstructions}>
+                    Use 3–30 characters: lowercase letters, numbers, and underscores only. No
+                    spaces or symbols. Handles must be unique.
+                  </Text>
+                  <View style={styles.handleSuggestionActions}>
+                    <TouchableOpacity
+                      style={styles.handleSuggestionSave}
+                      onPress={handleSaveSuggestedHandle}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.handleSuggestionSaveText}>Save handle</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.handleSuggestionSkip}
+                      onPress={handleDismissHandleSuggestion}
+                      accessibilityRole="button"
+                    >
+                      <Text style={styles.handleSuggestionSkipText}>Not now</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
               {isEditing ? (
                 <View style={styles.editForm}>
                   <Text style={styles.editLabel}>Display Name</Text>
@@ -329,6 +421,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     placeholder="Your Name"
                     placeholderTextColor={Colors.textMuted}
                   />
+
+                  <Text style={styles.editLabel}>Handle (optional)</Text>
+                  <TextInput
+                    style={styles.editInput}
+                    value={handleInput}
+                    onChangeText={setHandleInput}
+                    placeholder="3–30 lowercase letters, numbers, or underscores"
+                    placeholderTextColor={Colors.textMuted}
+                    autoCapitalize="none"
+                    maxLength={30}
+                    accessibilityLabel="Handle"
+                  />
+                  <Text style={styles.handleSuggestionInstructions}>
+                    Use 3–30 characters: lowercase letters, numbers, and underscores only. Handles
+                    must be unique. Leave blank to use KasiVibe without a handle.
+                  </Text>
 
                   {/* Country Autocomplete Dropdown */}
                   <AutocompleteDropdown
@@ -372,7 +480,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     )}
                   </View>
 
-                  <Text style={styles.handle}>@{user.handle}</Text>
+                  <Text style={styles.handle}>
+                    {user.handle ? `@${user.handle}` : 'Using KasiVibe without a handle'}
+                  </Text>
 
                   {/* Location Badge */}
                   <View style={styles.kasiBadge}>
@@ -417,9 +527,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           <Text style={styles.blockedAccountName} numberOfLines={1}>
                             {blockedProfile.displayName}
                           </Text>
-                          <Text style={styles.blockedAccountHandle}>
-                            @{blockedProfile.handle}
-                          </Text>
+                          {!!blockedProfile.handle && (
+                            <Text style={styles.blockedAccountHandle}>
+                              {blockedProfile.handle
+                                ? `@${blockedProfile.handle}`
+                                : blockedProfile.displayName}
+                            </Text>
+                          )}
                         </View>
                         {onUnblockUser && (
                           <TouchableOpacity
@@ -796,6 +910,56 @@ const styles = StyleSheet.create({
   editForm: {
     marginTop: 8,
     marginBottom: 14,
+  },
+  handleSuggestion: {
+    marginBottom: 16,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2B3244',
+    backgroundColor: '#151923',
+    gap: 8,
+  },
+  handleSuggestionTitle: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  handleSuggestionText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  handleSuggestionInstructions: {
+    color: Colors.textMuted,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  handleSuggestionActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 2,
+  },
+  handleSuggestionSave: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 18,
+    backgroundColor: Colors.cyanPrimary,
+  },
+  handleSuggestionSaveText: {
+    color: '#000',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  handleSuggestionSkip: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  handleSuggestionSkipText: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   editLabel: {
     color: Colors.textSecondary,

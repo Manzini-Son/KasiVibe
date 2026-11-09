@@ -96,7 +96,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
               }}
               activeOpacity={0.75}
               accessibilityRole="button"
-              accessibilityLabel={`${profile.displayName}, @${profile.handle}`}
+              accessibilityLabel={`${profile.displayName}${profile.handle ? `, @${profile.handle}` : ''}`}
             >
               {profile.avatarUrl ? (
                 <Image source={{ uri: profile.avatarUrl }} style={styles.avatar} />
@@ -109,9 +109,11 @@ export const SearchBar: React.FC<SearchBarProps> = ({
                 <Text style={styles.displayName} numberOfLines={1}>
                   {profile.displayName}
                 </Text>
-                <Text style={styles.handle} numberOfLines={1}>
-                  @{profile.handle}
-                </Text>
+                {!!profile.handle && (
+                  <Text style={styles.handle} numberOfLines={1}>
+                    @{profile.handle}
+                  </Text>
+                )}
               </View>
             </TouchableOpacity>
           )}

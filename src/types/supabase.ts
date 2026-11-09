@@ -594,7 +594,8 @@ export type Database = {
           display_name: string
           followers_count: number
           following_count: number
-          handle: string
+          handle: string | null
+          handle_prompt_dismissed: boolean
           id: string
           kasi: string
           posts_count: number
@@ -607,7 +608,8 @@ export type Database = {
           display_name: string
           followers_count?: number
           following_count?: number
-          handle: string
+          handle?: string | null
+          handle_prompt_dismissed?: boolean
           id: string
           kasi: string
           posts_count?: number
@@ -620,7 +622,8 @@ export type Database = {
           display_name?: string
           followers_count?: number
           following_count?: number
-          handle?: string
+          handle?: string | null
+          handle_prompt_dismissed?: boolean
           id?: string
           kasi?: string
           posts_count?: number

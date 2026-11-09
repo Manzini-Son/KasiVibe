@@ -214,7 +214,15 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
           >
             {post && (
               <View style={styles.postSummary}>
-                <Text style={styles.postAuthor}>@{post.sharedPost?.authorHandle || post.authorHandle}</Text>
+                <Text style={styles.postAuthor}>
+                  {post.sharedPost
+                    ? post.sharedPost.authorHandle
+                      ? `@${post.sharedPost.authorHandle}`
+                      : post.sharedPost.authorName
+                    : post.authorHandle
+                      ? `@${post.authorHandle}`
+                      : post.authorName}
+                </Text>
                 <Text style={styles.postContent} numberOfLines={3}>
                   {post.sharedPost?.content || post.content || 'A photo, video, or link post'}
                 </Text>
@@ -358,7 +366,11 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
                         ) : (
                           groupShares.map((share) => (
                             <View key={share.id} style={styles.sharedItem}>
-                              <Text style={styles.sharedAuthor}>@{share.authorHandle}</Text>
+                              <Text style={styles.sharedAuthor}>
+                                {share.authorHandle
+                                  ? `@${share.authorHandle}`
+                                  : share.authorName}
+                              </Text>
                               {!!share.content && (
                                 <Text style={styles.sharedContent} numberOfLines={3}>
                                   {share.content}

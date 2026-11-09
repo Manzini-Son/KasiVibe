@@ -486,7 +486,7 @@ export default function App() {
     return getSuggestedProfilesByEngagement(
       allProfiles,
       posts,
-      currentUser ? currentUser.handle : undefined,
+      currentUser ? currentUser.id : undefined,
       5
     );
   }, [allProfiles, posts, currentUser]);
@@ -844,14 +844,17 @@ export default function App() {
     if (!currentUser) throw new Error('Sign in before sharing a post.');
     const originalPost = post.sharedPost;
     const postUrl = `https://www.kasivibe.co.za/post/${originalPost?.id || post.id}`;
-    const authorHandle = originalPost?.authorHandle || post.authorHandle;
+    const authorHandle = originalPost ? originalPost.authorHandle : post.authorHandle;
+    const authorLabel = authorHandle
+      ? `@${authorHandle}`
+      : originalPost?.authorName || post.authorName;
     const body = [
-      `Check out @${authorHandle}'s post on KasiVibe:`,
+      `Check out ${authorLabel}'s post on KasiVibe:`,
       originalPost?.content || post.content || '',
       postUrl,
     ].filter(Boolean).join('\n\n');
     const mailto = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(
-      `Post by @${authorHandle} on KasiVibe`
+      `Post by ${authorLabel} on KasiVibe`
     )}&body=${encodeURIComponent(body)}`;
     await Linking.openURL(mailto);
     await recordEmailPostShare(currentUser.id, post);
@@ -883,7 +886,7 @@ export default function App() {
         previous.map((item) => item.id === profile.id ? updatedProfile : item)
       );
       setPosts((previous) =>
-        previous.map((item) => item.authorHandle === profile.handle
+        previous.map((item) => item.authorId === profile.id
           ? { ...item, isFollowingAuthor: !isFollowing }
           : item)
       );
@@ -1116,20 +1119,22 @@ export default function App() {
   };
 
   // Open Author Profile from PostCard
-  const handleOpenAuthorProfile = (authorHandle: string) => {
-    if (currentUser && currentUser.handle === authorHandle) {
+  const handleOpenAuthorProfile = (authorId: string) => {
+    if (currentUser && currentUser.id === authorId) {
       handleOpenProfile(currentUser);
       return;
     }
 
-    const creator = allProfiles.find((c) => c.handle === authorHandle);
+    const creator = allProfiles.find((c) => c.id === authorId);
     if (creator) {
       handleOpenProfile(creator);
     }
   };
 
-  // Update Profile (Bio, Kasi, Country, Display Name, Avatar)
+  // Update Profile (Handle, Bio, Kasi, Country, Display Name, Avatar)
   const handleUpdateProfile = async (updatedData: {
+    handle?: string;
+    handlePromptDismissed?: boolean;
     bio: string;
     kasi: string;
     country?: string;
@@ -1146,7 +1151,7 @@ export default function App() {
     );
     setPosts((prevPosts) =>
       prevPosts.map((post) =>
-        post.authorHandle === updatedUser.handle
+        post.authorId === updatedUser.id
           ? {
               ...post,
               authorAvatar: updatedUser.avatarUrl,
@@ -1660,7 +1665,7 @@ export default function App() {
   // Posts belonging to currently viewed profile in modal
   const viewedUserPosts = useMemo(() => {
     if (!viewedProfile) return [];
-    return posts.filter((p) => p.authorHandle === viewedProfile.handle);
+    return posts.filter((p) => p.authorId === viewedProfile.id);
   }, [posts, viewedProfile]);
 
   if (!currentUser) {
@@ -1779,10 +1784,10 @@ export default function App() {
                 <View style={styles.impersonationBanner}>
                   <View style={styles.impersonationBannerCopy}>
                     <Text style={styles.impersonationBannerTitle}>
-                      Impersonating @{currentUser.handle}
+                      Impersonating {currentUser.handle ? `@${currentUser.handle}` : currentUser.displayName}
                     </Text>
                     <Text style={styles.impersonationBannerDescription}>
-                      Admin @{impersonatingAdmin.handle} — actions are audited.
+                      Admin {impersonatingAdmin.handle ? `@${impersonatingAdmin.handle}` : impersonatingAdmin.displayName} — actions are audited.
                     </Text>
                   </View>
                   <TouchableOpacity
@@ -2029,26 +2034,28 @@ export default function App() {
             />
           )}
 
-          <ProfileModal
-            visible={isProfileModalOpen}
-            user={viewedProfile}
-            isCurrentUser={!!(currentUser && viewedProfile && currentUser.id === viewedProfile.id)}
-            userPosts={viewedUserPosts}
-            onClose={() => setIsProfileModalOpen(false)}
-            onToggleFollow={handleToggleFollow}
-            isBlocked={
-              !impersonatingAdmin &&
-              !!blockedProfiles.some((profile) => profile.id === viewedProfile?.id)
-            }
-            blockedProfiles={impersonatingAdmin ? [] : blockedProfiles}
-            onBlockUser={handleBlockUser}
-            onUnblockUser={handleUnblockUser}
-            onUpdateProfile={handleUpdateProfile}
-            onSendMessage={handleMessageProfile}
-            onSignOut={handleSignOut}
-            onOpenAbout={handleOpenAbout}
-            onDeleteAccount={handleDeleteAccount}
-          />
+          {isProfileModalOpen && (
+            <ProfileModal
+              visible={isProfileModalOpen}
+              user={viewedProfile}
+              isCurrentUser={!!(currentUser && viewedProfile && currentUser.id === viewedProfile.id)}
+              userPosts={viewedUserPosts}
+              onClose={() => setIsProfileModalOpen(false)}
+              onToggleFollow={handleToggleFollow}
+              isBlocked={
+                !impersonatingAdmin &&
+                !!blockedProfiles.some((profile) => profile.id === viewedProfile?.id)
+              }
+              blockedProfiles={impersonatingAdmin ? [] : blockedProfiles}
+              onBlockUser={handleBlockUser}
+              onUnblockUser={handleUnblockUser}
+              onUpdateProfile={handleUpdateProfile}
+              onSendMessage={handleMessageProfile}
+              onSignOut={handleSignOut}
+              onOpenAbout={handleOpenAbout}
+              onDeleteAccount={handleDeleteAccount}
+            />
+          )}
 
           <AboutModal
             visible={isAboutModalOpen}

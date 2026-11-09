@@ -6,7 +6,7 @@ import { Post, UserProfile, AuthUser } from '../types';
  */
 export function calculateUserEngagement(user: UserProfile | AuthUser, posts: Post[]): number {
   const userPosts = posts.filter(
-    (p) => p.authorHandle.toLowerCase() === user.handle.toLowerCase()
+    (post) => post.authorId === user.id
   );
 
   let reactionScore = 0;

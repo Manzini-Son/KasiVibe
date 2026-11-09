@@ -24,9 +24,9 @@ interface PostCardProps {
   onOpenComments: (post: Post) => void;
   onView: (postId: string) => void;
   onSelectHashtag?: (tag: string) => void;
-  onToggleFollow?: (authorHandle: string) => void;
+  onToggleFollow?: (authorId: string) => void;
   onBlockUser?: (userId: string, handle: string) => void;
-  onOpenAuthorProfile?: (authorHandle: string) => void;
+  onOpenAuthorProfile?: (authorId: string) => void;
   currentUserId?: string;
   onEditPost?: (post: Post) => void;
   onRemovePost?: (post: Post) => void;
@@ -62,6 +62,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   const [bozaScale] = React.useState(() => new Animated.Value(1));
   const [heartScale] = React.useState(() => new Animated.Value(1));
   const isOwner = !!currentUserId && post.authorId === currentUserId;
+  const authorLabel = post.authorHandle ? `@${post.authorHandle}` : post.authorName;
 
   const handleCaptionLayout = (event: TextLayoutEvent) => {
     const hasMore = event.nativeEvent.lines.length > 3;
@@ -100,7 +101,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           style={styles.authorInfo}
           onPress={() => {
             onView(post.id);
-            onOpenAuthorProfile?.(post.authorHandle);
+            onOpenAuthorProfile?.(post.authorId);
           }}
           activeOpacity={0.8}
         >
@@ -116,7 +117,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           </View>
           <View style={styles.nameContainer}>
             <View style={styles.handleRow}>
-              <Text style={styles.authorHandle}>{post.authorHandle}</Text>
+              <Text style={styles.authorHandle}>{authorLabel}</Text>
               {post.isVerified && (
                 <MaterialCommunityIcons
                   name="check-decagram"
@@ -193,7 +194,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                 style={styles.optionItem}
                 onPress={() => {
                   setIsOptionsOpen(false);
-                  onToggleFollow(post.authorHandle);
+                  onToggleFollow(post.authorId);
                 }}
                 accessibilityRole="menuitem"
               >
@@ -203,7 +204,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                   color={Colors.textPrimary}
                 />
                 <Text style={styles.optionText}>
-                  {post.isFollowingAuthor ? 'Unfollow' : 'Follow'} @{post.authorHandle}
+                  {post.isFollowingAuthor ? 'Unfollow' : 'Follow'} {authorLabel}
                 </Text>
               </TouchableOpacity>
             )}
@@ -217,7 +218,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                 accessibilityRole="menuitem"
               >
                 <Feather name="user-check" size={16} color={Colors.textPrimary} />
-                <Text style={styles.optionText}>Impersonate @{post.authorHandle}</Text>
+                <Text style={styles.optionText}>Impersonate {authorLabel}</Text>
               </TouchableOpacity>
             )}
             {!isOwner && onReport && (
@@ -226,7 +227,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                   style={styles.optionItem}
                   onPress={() => {
                     setIsOptionsOpen(false);
-                    onReport('post', post.id, `this post by @${post.authorHandle}`);
+                    onReport('post', post.id, `this post by ${authorLabel}`);
                   }}
                   accessibilityRole="menuitem"
                 >
@@ -237,7 +238,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                   style={styles.optionItem}
                   onPress={() => {
                     setIsOptionsOpen(false);
-                    onReport('profile', post.authorId, `@${post.authorHandle}'s profile`);
+                    onReport('profile', post.authorId, `${authorLabel}'s profile`);
                   }}
                   accessibilityRole="menuitem"
                 >
@@ -251,12 +252,12 @@ export const PostCard: React.FC<PostCardProps> = ({
                 style={styles.optionItem}
                 onPress={() => {
                   setIsOptionsOpen(false);
-                  onBlockUser(post.authorId, post.authorHandle);
+                  onBlockUser(post.authorId, post.authorHandle || post.authorName);
                 }}
                 accessibilityRole="menuitem"
               >
                 <Feather name="slash" size={16} color="#FF6B6B" />
-                <Text style={styles.removeOptionText}>Block @{post.authorHandle}</Text>
+                <Text style={styles.removeOptionText}>Block {authorLabel}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -300,7 +301,11 @@ export const PostCard: React.FC<PostCardProps> = ({
             )}
             <View style={styles.sharedPostAuthorMeta}>
               <Text style={styles.sharedPostAuthorName}>{post.sharedPost.authorName}</Text>
-              <Text style={styles.sharedPostHandle}>@{post.sharedPost.authorHandle}</Text>
+              <Text style={styles.sharedPostHandle}>
+                {post.sharedPost.authorHandle
+                  ? `@${post.sharedPost.authorHandle}`
+                  : post.sharedPost.authorName}
+              </Text>
             </View>
             <Feather name="repeat" size={16} color={Colors.cyanPrimary} />
           </View>

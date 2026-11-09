@@ -64,6 +64,7 @@ export interface GroupSharePreview {
   id: string;
   postId: string;
   authorHandle: string;
+  authorName: string;
   content: string;
   mediaType?: 'image' | 'video' | 'none';
   mediaUrl?: string;
@@ -95,6 +96,7 @@ export interface ConversationMessage {
 export interface UserProfile {
   id: string;
   handle: string;
+  handlePromptDismissed?: boolean;
   displayName: string;
   avatarUrl: string;
   bio: string;
@@ -114,6 +116,7 @@ export interface AuthUser {
   email: string;
   isAdmin?: boolean;
   handle: string;
+  handlePromptDismissed?: boolean;
   displayName: string;
   avatarUrl: string;
   kasi: string;

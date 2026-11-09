@@ -136,7 +136,7 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
             </View>
           )}
         </View>
-        <Text style={styles.handleText}>@{item.peerHandle}</Text>
+        {!!item.peerHandle && <Text style={styles.handleText}>@{item.peerHandle}</Text>}
       </View>
     </TouchableOpacity>
   );
@@ -191,7 +191,7 @@ export const MessagesModal: React.FC<MessagesModalProps> = ({
               )}
               <View>
                 <Text style={styles.title}>{title}</Text>
-                {selectedPeer ? (
+                {selectedPeer?.handle ? (
                   <Text style={styles.handleText}>@{selectedPeer.handle}</Text>
                 ) : null}
               </View>
