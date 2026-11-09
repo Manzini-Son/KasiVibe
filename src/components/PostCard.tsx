@@ -4,11 +4,10 @@ import {
   Text,
   Image,
   TouchableOpacity,
-  ScrollView,
   StyleSheet,
   Alert,
   Linking,
-  TextLayoutEvent,
+  LayoutChangeEvent,
   Animated,
 } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -17,6 +16,9 @@ import { Colors } from '../theme/colors';
 import { VideoAttachment } from './VideoAttachment';
 import { ShareDestination } from './SharePostModal';
 import { ContentReportTargetType } from '../services/auth';
+
+const CAPTION_PREVIEW_LINES = 3;
+const CAPTION_LINE_HEIGHT = 20;
 
 interface PostCardProps {
   post: Post;
@@ -65,8 +67,9 @@ export const PostCard: React.FC<PostCardProps> = ({
   const isOwner = !!currentUserId && post.authorId === currentUserId;
   const authorLabel = post.authorHandle ? `@${post.authorHandle}` : post.authorName;
 
-  const handleCaptionLayout = (event: TextLayoutEvent) => {
-    const hasMore = event.nativeEvent.lines.length > 3;
+  const handleCaptionLayout = (event: LayoutChangeEvent) => {
+    const hasMore =
+      event.nativeEvent.layout.height > CAPTION_PREVIEW_LINES * CAPTION_LINE_HEIGHT;
     setCaptionHasMore((current) => (current === hasMore ? current : hasMore));
   };
 
@@ -348,28 +351,15 @@ export const PostCard: React.FC<PostCardProps> = ({
       )}
       {hasContent && (
         <View style={styles.captionContainer}>
-          {isCaptionExpanded ? (
-            <ScrollView
-              style={styles.captionScrollView}
-              showsVerticalScrollIndicator
-              persistentScrollbar
-              nestedScrollEnabled
-            >
-              <Text style={styles.captionText} onPress={() => onView(post.id)}>
-                {captionContent}
-              </Text>
-            </ScrollView>
-          ) : (
-            <Text
-              style={styles.captionText}
-              numberOfLines={3}
-              onPress={() => onView(post.id)}
-            >
-              {captionContent}
-            </Text>
-          )}
+          <Text
+            style={styles.captionText}
+            numberOfLines={isCaptionExpanded ? undefined : CAPTION_PREVIEW_LINES}
+            onPress={() => onView(post.id)}
+          >
+            {captionContent}
+          </Text>
           <View pointerEvents="none" style={styles.captionMeasurement}>
-            <Text style={styles.captionText} onTextLayout={handleCaptionLayout}>
+            <Text style={styles.captionText} onLayout={handleCaptionLayout}>
               {post.content}{' '}
               {post.hashtags.map((tag, idx) => (
                 <Text key={idx} style={styles.hashtagText}>
@@ -743,9 +733,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     position: 'relative',
   },
-  captionScrollView: {
-    maxHeight: 220,
-  },
   captionMeasurement: {
     position: 'absolute',
     top: 0,
@@ -756,7 +743,7 @@ const styles = StyleSheet.create({
   captionText: {
     color: Colors.textPrimary,
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: CAPTION_LINE_HEIGHT,
   },
   readMoreButton: {
     alignSelf: 'flex-start',
