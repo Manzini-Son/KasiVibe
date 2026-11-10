@@ -75,7 +75,33 @@ Signed-in users can like and unlike posts with the heart beside the post's views
 
 Users can block another account from its profile or a post's action menu, and manage unblocks from their own profile. Blocking hides each account's posts and messages from the other, prevents new follows and interactions, and removes any existing follow between them.
 
-Signed-in users can start a private message from another user's profile or from Mail. Incoming messages update the Mail unread count in real time and play a brief sound while the app is open. Supabase Realtime keeps open conversations current; the inbox and active conversation also refresh every 15 seconds as a fallback, so users do not need to open Mail to receive new messages.
+Signed-in users can start a private message from another user's profile or from Mail. The profile's **Private message alerts** switch opts into push notifications on that browser or device. The registration remains active after signing out; turning the switch off disables delivery and removes all device registrations linked to the account. Push notifications contain the sender's name but not the private message text. Native in-app messages continue to update in real time and play the existing brief sound when alerts are enabled; web alerts use the browser/OS notification sound.
+
+### Private message push notification setup
+
+The migration `20261110010000_private_message_notifications.sql` adds the profile preference and private device-subscription storage. Apply it along with the other migrations before enabling notification preferences.
+
+1. Generate a Web Push VAPID key pair with `npx --yes web-push generate-vapid-keys`. Set the public key as `EXPO_PUBLIC_WEB_PUSH_VAPID_KEY` in the web build environment (the same value goes in `.env.local` for local web testing). Set the public and private keys and a `mailto:` subject as Supabase Edge Function secrets; never put the private key in the app:
+
+   ```sh
+   npx supabase secrets set --project-ref <project-ref> \
+     WEB_PUSH_VAPID_PUBLIC_KEY=<public-key> \
+     WEB_PUSH_VAPID_PRIVATE_KEY=<private-key> \
+     WEB_PUSH_VAPID_SUBJECT=mailto:notifications@your-domain
+   ```
+
+2. Generate a long random `DIRECT_MESSAGE_WEBHOOK_SECRET` and set it as a Supabase Edge Function secret. Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. Deploy the dispatcher:
+
+   ```sh
+   npx supabase secrets set --project-ref <project-ref> DIRECT_MESSAGE_WEBHOOK_SECRET=<random-secret>
+   npx supabase functions deploy notify-direct-message --project-ref <project-ref>
+   ```
+
+3. In the Supabase Dashboard, create a Database Webhook for `public.direct_messages`, on `INSERT`, using `POST` to `https://<project-ref>.supabase.co/functions/v1/notify-direct-message`. Add the header `x-kasivibe-webhook-secret` with the same secret. The function verifies this header itself; `verify_jwt` is disabled for this endpoint in `supabase/config.toml`.
+
+4. For native push, run `npx eas init` to link the Expo project and add its EAS project ID to app config. Configure the project's APNs and FCM credentials in EAS, then create and distribute a development/production build. The existing message WAV is registered as the native custom notification sound. A web browser controls its own notification sound, so web push uses the browser/OS default sound when enabled there.
+
+Web push requires HTTPS and browser notification permission. Native push requires a device/build with remote notifications configured; Expo Go is not a substitute for a production or development build. Users can opt in from their profile after signing in, and subsequently receive alerts while signed out as long as the browser/device still allows notifications.
 
 The About screen includes Terms and Conditions covering the age limit, stated data-use and no-sale policy, billboard-style advertising, and anti-bullying rules. Have counsel review and complete the privacy, jurisdiction, liability, dispute, moderation, and contact details before publication.
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -81,10 +81,18 @@ import {
   recordEmailPostShare,
   sendDirectMessage,
   startDirectMessage,
+  updateMessageNotificationPreference,
+  saveMessagePushSubscription,
+  removeMessagePushSubscriptions,
   supabase,
   updateProfile,
   updatePost,
 } from './src/services/auth';
+import {
+  addMessageNotificationResponseListener,
+  registerMessagePushNotifications,
+  setForegroundMessageNotificationUser,
+} from './src/services/messageNotifications';
 
 export default function App() {
   const { width: windowWidth } = useWindowDimensions();
@@ -122,6 +130,53 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const showAdminDashboard =
     isAdminDashboard && !!currentUser?.isAdmin && !impersonatingAdmin;
+
+  useEffect(() => {
+    setForegroundMessageNotificationUser(currentUser?.id || null);
+  }, [currentUser?.id]);
+
+  const openMessagesFromNotification = useCallback(() => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setIsMessagesModalOpen(true);
+    void loadMessageInbox(currentUser.id)
+      .then((inbox) => {
+        setMessages(inbox.conversations);
+        setUnreadCount(inbox.unreadCount);
+        setMessagesError('');
+      })
+      .catch((error: unknown) => {
+        setMessagesError(
+          error instanceof Error ? error.message : 'Could not load messages.'
+        );
+      });
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const handleServiceWorkerMessage = (event: MessageEvent) => {
+        if (event.data?.type === 'OPEN_MESSAGES') {
+          openMessagesFromNotification();
+        }
+      };
+      navigator.serviceWorker?.addEventListener('message', handleServiceWorkerMessage);
+
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('openMessages') === '1' && !isLoading) {
+        url.searchParams.delete('openMessages');
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+        openMessagesFromNotification();
+      }
+
+      return () => {
+        navigator.serviceWorker?.removeEventListener('message', handleServiceWorkerMessage);
+      };
+    }
+
+    return addMessageNotificationResponseListener(openMessagesFromNotification);
+  }, [isLoading, openMessagesFromNotification]);
 
   // Modal States
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -455,8 +510,10 @@ export default function App() {
           filter: `recipient_id=eq.${userId}`,
         },
         () => {
-          incomingMessagePlayer.seekTo(0);
-          incomingMessagePlayer.play();
+          if (currentUser?.messageNotificationsEnabled && Platform.OS !== 'web') {
+            incomingMessagePlayer.seekTo(0);
+            incomingMessagePlayer.play();
+          }
           void refreshMessages();
         }
       );
@@ -479,7 +536,7 @@ export default function App() {
       clearInterval(refreshInterval);
       void client.removeChannel(channel);
     };
-  }, [currentUser?.id, selectedMessagePeer?.id]);
+  }, [currentUser?.id, currentUser?.messageNotificationsEnabled, selectedMessagePeer?.id]);
 
   // Dynamic Suggested Profiles: Ranked strictly by engagement (reactions, followers, posts)
   const dynamicallySuggestedCreators = useMemo(() => {
@@ -1162,6 +1219,28 @@ export default function App() {
           : post
       )
     );
+  };
+
+  const handleToggleMessageNotifications = async (enabled: boolean) => {
+    if (!currentUser || impersonatingAdmin) return;
+
+    if (enabled) {
+      const subscription = await registerMessagePushNotifications();
+      await saveMessagePushSubscription(subscription);
+    }
+
+    const updatedUser = await updateMessageNotificationPreference(currentUser, enabled);
+    setCurrentUser(updatedUser);
+    setViewedProfile(updatedUser);
+    setAllProfiles((profiles) =>
+      profiles.map((profile) =>
+        profile.id === updatedUser.id ? { ...profile, ...updatedUser } : profile
+      )
+    );
+
+    if (!enabled) {
+      await removeMessagePushSubscriptions();
+    }
   };
 
   const handleOpenCreatePost = () => {
@@ -2050,6 +2129,9 @@ export default function App() {
               onBlockUser={handleBlockUser}
               onUnblockUser={handleUnblockUser}
               onUpdateProfile={handleUpdateProfile}
+              onToggleMessageNotifications={
+                impersonatingAdmin ? undefined : handleToggleMessageNotifications
+              }
               onSendMessage={handleMessageProfile}
               onSignOut={handleSignOut}
               onOpenAbout={handleOpenAbout}

@@ -9,6 +9,7 @@ import {
   ScrollView,
   TextInput,
   Alert,
+  Switch,
 } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
@@ -42,6 +43,7 @@ interface ProfileModalProps {
     avatarMimeType?: string;
   }) => void | Promise<void>;
   onUpdateBio?: (newBio: string, newKasi: string) => void;
+  onToggleMessageNotifications?: (enabled: boolean) => Promise<void>;
   onSignOut?: () => void;
   onDeleteAccount?: () => void;
   onOpenAbout?: () => void;
@@ -61,6 +63,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onUnblockUser,
   onUpdateProfile,
   onUpdateBio,
+  onToggleMessageNotifications,
   onSignOut,
   onDeleteAccount,
   onOpenAbout,
@@ -80,6 +83,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     return suggested.length >= 3 ? suggested : 'kasivibe_user';
   });
   const [showAvatarOptions, setShowAvatarOptions] = useState(false);
+  const [isUpdatingMessageNotifications, setIsUpdatingMessageNotifications] = useState(false);
 
   if (!user) return null;
 
@@ -112,6 +116,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       onUpdateBio(bioInput.trim(), kasiInput.trim());
     }
     setIsEditing(false);
+  };
+
+  const handleToggleMessageNotifications = async (enabled: boolean) => {
+    if (!onToggleMessageNotifications || isUpdatingMessageNotifications) return;
+    setIsUpdatingMessageNotifications(true);
+    try {
+      await onToggleMessageNotifications(enabled);
+    } catch (error) {
+      Alert.alert(
+        'Could not update notification preference',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
+    } finally {
+      setIsUpdatingMessageNotifications(false);
+    }
   };
 
   const handleSaveSuggestedHandle = async () => {
@@ -497,6 +516,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </>
               )}
 
+              {isCurrentUser && onToggleMessageNotifications && (
+                <View style={styles.messageNotificationsSection}>
+                  <View style={styles.messageNotificationsCopy}>
+                    <Text style={styles.messageNotificationsTitle}>Private message alerts</Text>
+                    <Text style={styles.messageNotificationsDescription}>
+                      Get a sound notification, including when you are signed out of KasiVibe.
+                    </Text>
+                  </View>
+                  <Switch
+                    value={user.messageNotificationsEnabled}
+                    onValueChange={handleToggleMessageNotifications}
+                    disabled={isUpdatingMessageNotifications}
+                    trackColor={{ false: '#41434A', true: Colors.cyanPrimary }}
+                    thumbColor="#FFFFFF"
+                    accessibilityLabel="Enable private message notifications"
+                  />
+                </View>
+              )}
+
               {/* Follower Stats */}
               <View style={styles.statsRow}>
                 <View style={styles.statItem}>
@@ -866,6 +904,33 @@ const styles = StyleSheet.create({
   profileDetails: {
     paddingHorizontal: 20,
     paddingBottom: 24,
+  },
+  messageNotificationsSection: {
+    marginTop: 18,
+    marginBottom: 18,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    backgroundColor: Colors.cardBackground,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  messageNotificationsCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  messageNotificationsTitle: {
+    color: Colors.textPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  messageNotificationsDescription: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
   },
   nameRow: {
     flexDirection: 'row',

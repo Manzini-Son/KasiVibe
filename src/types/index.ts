@@ -105,6 +105,7 @@ export interface UserProfile {
   followersCount: number;
   followingCount: number;
   postsCount: number;
+  messageNotificationsEnabled: boolean;
   isVerified?: boolean;
   isFollowing?: boolean;
   joinedDate: string;
@@ -124,4 +125,5 @@ export interface AuthUser {
   bio: string;
   followersCount: number;
   followingCount: number;
+  messageNotificationsEnabled: boolean;
 }

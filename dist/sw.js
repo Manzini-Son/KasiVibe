@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kasivibe-shell-v5';
+const CACHE_NAME = 'kasivibe-shell-v6';
 const APP_SHELL = [
   '/',
   '/manifest.json',
@@ -65,6 +65,41 @@ self.addEventListener('fetch', (event) => {
 
         throw error;
       }
+    })()
+  );
+});
+
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+
+  const notification = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification(notification.title, {
+      body: notification.body,
+      icon: '/icon-192.png?v=3',
+      badge: '/icon-192.png?v=3',
+      tag: notification.tag,
+      data: notification.data,
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      });
+      for (const client of windows) {
+        if ('focus' in client) {
+          await client.focus();
+          client.postMessage({ type: 'OPEN_MESSAGES' });
+          return;
+        }
+      }
+      await self.clients.openWindow('/?openMessages=1');
     })()
   );
 });

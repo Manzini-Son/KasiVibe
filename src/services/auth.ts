@@ -129,6 +129,7 @@ interface ProfileRow {
   followers_count: number;
   following_count: number;
   posts_count: number;
+  message_notifications_enabled?: boolean;
   created_at: string;
 }
 
@@ -219,6 +220,7 @@ function toUserProfile(row: ProfileRow): UserProfile {
     followersCount: row.followers_count,
     followingCount: row.following_count,
     postsCount: row.posts_count,
+    messageNotificationsEnabled: row.message_notifications_enabled ?? false,
     joinedDate: new Date(row.created_at).toLocaleDateString(),
   };
 }
@@ -231,16 +233,23 @@ function toAuthUser(row: ProfileRow, email: string): AuthUser {
 }
 
 async function getProfileRow(userId: string): Promise<ProfileRow> {
-  const { data, error } = await getClient()
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .single();
-
-  if (error) {
-    throw new Error(`Could not load your profile: ${error.message}`);
+  const [profileResult, preferenceResult] = await Promise.all([
+    getClient().from('profiles').select('*').eq('id', userId).single(),
+    getClient()
+      .from('message_notification_preferences')
+      .select('enabled')
+      .eq('user_id', userId)
+      .maybeSingle(),
+  ]);
+  if (profileResult.error) {
+    throw new Error(`Could not load your profile: ${profileResult.error.message}`);
   }
-  return data as ProfileRow;
+  throwIfError(preferenceResult.error);
+  return {
+    ...(profileResult.data as ProfileRow),
+    message_notifications_enabled:
+      (preferenceResult.data as { enabled: boolean } | null)?.enabled ?? false,
+  };
 }
 
 export async function restoreUserProfile(userId: string, email: string): Promise<AuthUser> {
@@ -730,6 +739,7 @@ export async function createWallPostShare(user: AuthUser, post: Post): Promise<P
       followersCount: 0,
       followingCount: 0,
       postsCount: 0,
+      messageNotificationsEnabled: false,
       joinedDate: '',
     }
   );
@@ -1509,9 +1519,43 @@ export async function updateProfile(
     .single();
   throwIfError(error);
   return {
-    ...toAuthUser(data as ProfileRow, user.email),
+    ...toAuthUser(
+      { ...(data as ProfileRow), message_notifications_enabled: user.messageNotificationsEnabled },
+      user.email
+    ),
     isAdmin: user.isAdmin,
   };
+}
+
+export async function updateMessageNotificationPreference(
+  user: AuthUser,
+  enabled: boolean
+): Promise<AuthUser> {
+  const { error } = await getBaseClient().rpc('set_message_notification_preference', {
+    p_enabled: enabled,
+  });
+  throwIfError(error);
+  return { ...user, messageNotificationsEnabled: enabled };
+}
+
+export async function saveMessagePushSubscription(
+  subscription: {
+    endpoint: string;
+    platform: 'web' | 'expo';
+    subscription: Record<string, unknown>;
+  }
+): Promise<void> {
+  const { error } = await getBaseClient().rpc('register_message_push_subscription', {
+    p_endpoint: subscription.endpoint,
+    p_platform: subscription.platform,
+    p_subscription: subscription.subscription,
+  });
+  throwIfError(error);
+}
+
+export async function removeMessagePushSubscriptions(): Promise<void> {
+  const { error } = await getBaseClient().rpc('remove_message_push_subscriptions');
+  throwIfError(error);
 }
 
 function sanitizeLinkUrl(url?: string): string | null {
