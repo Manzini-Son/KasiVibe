@@ -84,6 +84,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   });
   const [showAvatarOptions, setShowAvatarOptions] = useState(false);
   const [isUpdatingMessageNotifications, setIsUpdatingMessageNotifications] = useState(false);
+  const [pendingMessageNotificationsEnabled, setPendingMessageNotificationsEnabled] =
+    useState<boolean | null>(null);
 
   if (!user) return null;
 
@@ -121,6 +123,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const handleToggleMessageNotifications = async (enabled: boolean) => {
     if (!onToggleMessageNotifications || isUpdatingMessageNotifications) return;
     setIsUpdatingMessageNotifications(true);
+    setPendingMessageNotificationsEnabled(enabled);
     try {
       await onToggleMessageNotifications(enabled);
     } catch (error) {
@@ -129,6 +132,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         error instanceof Error ? error.message : 'Please try again.'
       );
     } finally {
+      setPendingMessageNotificationsEnabled(null);
       setIsUpdatingMessageNotifications(false);
     }
   };
@@ -525,7 +529,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     </Text>
                   </View>
                   <Switch
-                    value={user.messageNotificationsEnabled}
+                    value={
+                      pendingMessageNotificationsEnabled ?? user.messageNotificationsEnabled
+                    }
                     onValueChange={handleToggleMessageNotifications}
                     disabled={isUpdatingMessageNotifications}
                     trackColor={{ false: '#41434A', true: Colors.cyanPrimary }}
