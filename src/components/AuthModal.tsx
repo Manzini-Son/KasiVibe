@@ -250,8 +250,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const handleVerifyConfirmation = async () => {
     const token = confirmationCode.trim();
-    if (!/^\d{6}$/.test(token)) {
-      setErrorMessage('Enter the 6-digit code from your email.');
+    if (!/^\d{6,8}$/.test(token)) {
+      setErrorMessage('Enter the verification code from your email.');
       return;
     }
 
@@ -570,20 +570,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <>
                 <Text style={styles.verificationTitle}>Check your email</Text>
                 <Text style={styles.verificationDescription}>
-                  Enter the 6-digit code sent to {email} to confirm your account.
+                  Enter the verification code sent to {email} to confirm your account.
                 </Text>
                 <Text style={styles.label}>Verification code</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="6-digit code"
+                  placeholder="Enter verification code"
                   placeholderTextColor={Colors.textMuted}
                   value={confirmationCode}
                   onChangeText={(value) => {
-                    setConfirmationCode(value.replace(/\D/g, '').slice(0, 6));
+                    setConfirmationCode(value.replace(/\D/g, '').slice(0, 8));
                     setErrorMessage('');
                   }}
                   keyboardType="number-pad"
-                  maxLength={6}
+                  maxLength={8}
                   accessibilityLabel="Email verification code"
                 />
               </>
