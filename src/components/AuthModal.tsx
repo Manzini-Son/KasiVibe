@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   Modal,
   View,
@@ -11,8 +11,6 @@ import {
   Platform,
   Image,
   Alert,
-  AppState,
-  AppStateStatus,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
@@ -27,6 +25,7 @@ interface AuthModalProps {
   onOpenTerms: () => void;
   onSuccess: (user: AuthUser) => void;
   onResendConfirmation: (email: string) => Promise<void>;
+  onVerifyConfirmation: (email: string, token: string) => Promise<AuthUser>;
   onSubmit: (details: {
     mode: 'SIGN_UP' | 'SIGN_IN';
     email: string;
@@ -47,6 +46,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onOpenTerms,
   onSuccess,
   onResendConfirmation,
+  onVerifyConfirmation,
   onSubmit,
 }) => {
   const [mode, setMode] = useState<'SIGN_UP' | 'SIGN_IN'>('SIGN_UP');
@@ -63,6 +63,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [avatarMimeType, setAvatarMimeType] = useState<string>();
   const [errorMessage, setErrorMessage] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
+  const [confirmationCode, setConfirmationCode] = useState('');
   const [requiresEmailConfirmation, setRequiresEmailConfirmation] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isResendingConfirmation, setIsResendingConfirmation] = useState(false);
@@ -83,6 +84,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setAvatarMimeType(undefined);
     setErrorMessage('');
     setInfoMessage('');
+    setConfirmationCode('');
     setRequiresEmailConfirmation(false);
   }, []);
 
@@ -90,48 +92,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     clearForm();
     onClose();
   }, [clearForm, onClose]);
-
-  useEffect(() => {
-    if (!visible) return;
-
-    const handleAppStateChange = (nextAppState: AppStateStatus) => {
-      if (isMediaPickingRef.current) return;
-      if (nextAppState === 'background' || nextAppState === 'inactive') {
-        clearForm();
-      }
-    };
-
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-
-    const handleWindowBlur = () => {
-      if (isMediaPickingRef.current) return;
-      clearForm();
-    };
-
-    const handleVisibilityChange = () => {
-      if (isMediaPickingRef.current) return;
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-        clearForm();
-      }
-    };
-
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.addEventListener('blur', handleWindowBlur);
-      if (typeof document !== 'undefined') {
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-      }
-    }
-
-    return () => {
-      subscription.remove();
-      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.removeEventListener('blur', handleWindowBlur);
-        if (typeof document !== 'undefined') {
-          document.removeEventListener('visibilitychange', handleVisibilityChange);
-        }
-      }
-    };
-  }, [visible, clearForm]);
 
   // Take photo with camera
   const handleCameraPhoto = async () => {
@@ -259,12 +219,53 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           Alert.alert('Account created', result.message);
         }
       } else {
-        setInfoMessage(result.message || 'Check your email to continue.');
-        setRequiresEmailConfirmation(!!result.requiresEmailConfirmation);
+        const needsEmailConfirmation = !!result.requiresEmailConfirmation;
+        setInfoMessage(
+          result.message ||
+            (needsEmailConfirmation
+              ? 'Check your email for a 6-digit confirmation code.'
+              : 'Check your email to continue.')
+        );
+        setRequiresEmailConfirmation(needsEmailConfirmation);
+        if (needsEmailConfirmation) {
+          setPassword('');
+          setShowPassword(false);
+          setDisplayName('');
+          setDateOfBirth('');
+          setAcceptedTerms(false);
+          setSelectedKasi('');
+          setAvatarUri(null);
+          setAvatarFileName(undefined);
+          setAvatarMimeType(undefined);
+        }
       }
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Authentication failed. Please try again.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyConfirmation = async () => {
+    const token = confirmationCode.trim();
+    if (!/^\d{6}$/.test(token)) {
+      setErrorMessage('Enter the 6-digit code from your email.');
+      return;
+    }
+
+    setErrorMessage('');
+    setInfoMessage('');
+    setIsLoading(true);
+    try {
+      const user = await onVerifyConfirmation(email.trim(), token);
+      clearForm();
+      onSuccess(user);
+      onClose();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Could not verify the code. Please try again.'
       );
     } finally {
       setIsLoading(false);
@@ -282,10 +283,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsResendingConfirmation(true);
     try {
       await onResendConfirmation(email.trim());
-      setInfoMessage('A new confirmation email was requested. Check your inbox and spam folder.');
+      setConfirmationCode('');
+      setInfoMessage('A new confirmation code was requested. Check your inbox and spam folder.');
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : 'Could not resend the confirmation email. Please try again.'
+        error instanceof Error ? error.message : 'Could not resend the confirmation code. Please try again.'
       );
     } finally {
       setIsResendingConfirmation(false);
@@ -355,7 +357,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             persistentScrollbar={true}
             keyboardShouldPersistTaps="handled"
           >
-            {mode === 'SIGN_UP' && (
+            {!requiresEmailConfirmation && mode === 'SIGN_UP' && (
               <>
                 {/* Profile Picture Upload Section */}
                 <Text style={styles.label}>Profile Picture (Optional)</Text>
@@ -480,85 +482,112 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </>
             )}
 
-            {/* Email Address */}
-            <Text style={styles.label}>Email Address</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter email address"
-              placeholderTextColor={Colors.textMuted}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="off"
-            />
-
-            {/* Password */}
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.passwordContainer}>
-              <TextInput
-                style={styles.passwordInput}
-                placeholder="Enter secure password"
-                placeholderTextColor={Colors.textMuted}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoComplete="off"
-              />
-              <TouchableOpacity
-                onPress={() => setShowPassword(!showPassword)}
-                style={styles.eyeBtn}
-                accessibilityLabel="Toggle password visibility"
-              >
-                <Feather
-                  name={showPassword ? 'eye-off' : 'eye'}
-                  size={18}
-                  color={Colors.textSecondary}
+            {!requiresEmailConfirmation && (
+              <>
+                {/* Email Address */}
+                <Text style={styles.label}>Email Address</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Enter email address"
+                  placeholderTextColor={Colors.textMuted}
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="off"
                 />
-              </TouchableOpacity>
-            </View>
 
-            {/* Password Strength Meter */}
-            {password.length > 0 && (
-              <View style={styles.strengthRow}>
-                <View style={styles.strengthBars}>
-                  <View
-                    style={[
-                      styles.strengthBar,
-                      { backgroundColor: strength.score >= 1 ? strength.color : '#2A2E39' },
-                    ]}
+                {/* Password */}
+                <Text style={styles.label}>Password</Text>
+                <View style={styles.passwordContainer}>
+                  <TextInput
+                    style={styles.passwordInput}
+                    placeholder="Enter secure password"
+                    placeholderTextColor={Colors.textMuted}
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoComplete="off"
                   />
-                  <View
-                    style={[
-                      styles.strengthBar,
-                      { backgroundColor: strength.score >= 2 ? strength.color : '#2A2E39' },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.strengthBar,
-                      { backgroundColor: strength.score >= 3 ? strength.color : '#2A2E39' },
-                    ]}
-                  />
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    style={styles.eyeBtn}
+                    accessibilityLabel="Toggle password visibility"
+                  >
+                    <Feather
+                      name={showPassword ? 'eye-off' : 'eye'}
+                      size={18}
+                      color={Colors.textSecondary}
+                    />
+                  </TouchableOpacity>
                 </View>
-                <Text style={[styles.strengthText, { color: strength.color }]}>
-                  {strength.text}
-                </Text>
-              </View>
+
+                {/* Password Strength Meter */}
+                {password.length > 0 && (
+                  <View style={styles.strengthRow}>
+                    <View style={styles.strengthBars}>
+                      <View
+                        style={[
+                          styles.strengthBar,
+                          { backgroundColor: strength.score >= 1 ? strength.color : '#2A2E39' },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.strengthBar,
+                          { backgroundColor: strength.score >= 2 ? strength.color : '#2A2E39' },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.strengthBar,
+                          { backgroundColor: strength.score >= 3 ? strength.color : '#2A2E39' },
+                        ]}
+                      />
+                    </View>
+                    <Text style={[styles.strengthText, { color: strength.color }]}>
+                      {strength.text}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Security Notice */}
+                <View style={styles.securityNotice}>
+                  <Ionicons name="shield-checkmark" size={18} color={Colors.cyanPrimary} />
+                  <View style={styles.securityTextContainer}>
+                    <Text style={styles.securityTitle}>Secure Account Encryption</Text>
+                    <Text style={styles.securityDesc}>
+                      Your password is encrypted with one-way salted hashing. Your credentials and data
+                      remain private and secured.
+                    </Text>
+                  </View>
+                </View>
+              </>
             )}
 
-            {/* Security Notice */}
-            <View style={styles.securityNotice}>
-              <Ionicons name="shield-checkmark" size={18} color={Colors.cyanPrimary} />
-              <View style={styles.securityTextContainer}>
-                <Text style={styles.securityTitle}>Secure Account Encryption</Text>
-                <Text style={styles.securityDesc}>
-                  Your password is encrypted with one-way salted hashing. Your credentials and data
-                  remain private and secured.
+            {requiresEmailConfirmation && (
+              <>
+                <Text style={styles.verificationTitle}>Check your email</Text>
+                <Text style={styles.verificationDescription}>
+                  Enter the 6-digit code sent to {email} to confirm your account.
                 </Text>
-              </View>
-            </View>
+                <Text style={styles.label}>Verification code</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="6-digit code"
+                  placeholderTextColor={Colors.textMuted}
+                  value={confirmationCode}
+                  onChangeText={(value) => {
+                    setConfirmationCode(value.replace(/\D/g, '').slice(0, 6));
+                    setErrorMessage('');
+                  }}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  accessibilityLabel="Email verification code"
+                />
+              </>
+            )}
 
             {/* Error Message */}
             {errorMessage ? (
@@ -568,41 +597,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </View>
             ) : null}
             {infoMessage ? (
-              <>
-                <View style={styles.infoBox}>
-                  <Feather name="info" size={16} color={Colors.cyanPrimary} />
-                  <Text style={styles.infoText}>{infoMessage}</Text>
-                </View>
-                {requiresEmailConfirmation && mode === 'SIGN_UP' && (
-                  <TouchableOpacity
-                    style={styles.resendButton}
-                    onPress={handleResendConfirmation}
-                    disabled={isResendingConfirmation}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.resendButtonText}>
-                      {isResendingConfirmation ? 'Resending...' : 'Didn’t get the email? Resend confirmation'}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </>
+              <View style={styles.infoBox}>
+                <Feather name="info" size={16} color={Colors.cyanPrimary} />
+                <Text style={styles.infoText}>{infoMessage}</Text>
+              </View>
             ) : null}
 
-            {/* Submit Button */}
-            <TouchableOpacity
-              style={[styles.submitButton, isLoading && styles.submitButtonDisabled]}
-              onPress={handleSubmit}
-              disabled={isLoading}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.submitText}>
-                {isLoading
-                  ? 'Processing...'
-                  : mode === 'SIGN_UP'
-                  ? 'Sign Up'
-                  : 'Sign In'}
-              </Text>
-            </TouchableOpacity>
+            {requiresEmailConfirmation ? (
+              <>
+                <TouchableOpacity
+                  style={[styles.submitButton, isLoading && styles.submitButtonDisabled]}
+                  onPress={handleVerifyConfirmation}
+                  disabled={isLoading}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.submitText}>
+                    {isLoading ? 'Verifying...' : 'Verify code'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.resendButton}
+                  onPress={handleResendConfirmation}
+                  disabled={isResendingConfirmation || isLoading}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.resendButtonText}>
+                    {isResendingConfirmation ? 'Resending...' : 'Didn’t get a code? Resend'}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <TouchableOpacity
+                style={[styles.submitButton, isLoading && styles.submitButtonDisabled]}
+                onPress={handleSubmit}
+                disabled={isLoading}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.submitText}>
+                  {isLoading
+                    ? 'Processing...'
+                    : mode === 'SIGN_UP'
+                    ? 'Sign Up'
+                    : 'Sign In'}
+                </Text>
+              </TouchableOpacity>
+            )}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -909,5 +948,17 @@ const styles = StyleSheet.create({
     color: '#000',
     fontWeight: '800',
     fontSize: 14,
+  },
+  verificationTitle: {
+    color: Colors.textPrimary,
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 8,
+  },
+  verificationDescription: {
+    color: Colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 6,
   },
 });

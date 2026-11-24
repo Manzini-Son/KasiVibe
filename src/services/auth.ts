@@ -343,6 +343,19 @@ export async function resendSignupConfirmation(email: string): Promise<void> {
   throwIfError(error);
 }
 
+export async function verifySignupOtp(email: string, token: string): Promise<AuthUser> {
+  const { data, error } = await getBaseClient().auth.verifyOtp({
+    email: email.trim(),
+    token: token.trim(),
+    type: 'email',
+  });
+  throwIfError(error);
+  if (!data.user || !data.session) {
+    throw new Error('Supabase did not return a session after email verification.');
+  }
+  return restoreUserProfile(data.user.id, data.user.email || email);
+}
+
 export async function signIn(email: string, password: string): Promise<AuthUser> {
   const { data, error } = await getBaseClient().auth.signInWithPassword({
     email: email.trim(),

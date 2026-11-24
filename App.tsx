@@ -69,6 +69,7 @@ import {
   signIn,
   signInAsTestUser,
   signUp,
+  verifySignupOtp,
   signOut,
   clearImpersonationContext,
   startImpersonation,
@@ -1814,6 +1815,7 @@ export default function App() {
               onOpenTerms={handleOpenTerms}
               onSuccess={handleAuthSuccess}
               onResendConfirmation={resendSignupConfirmation}
+              onVerifyConfirmation={verifySignupOtp}
               onSubmit={handleAuthSubmit}
             />
           )}
@@ -2109,6 +2111,7 @@ export default function App() {
               onOpenTerms={handleOpenTerms}
               onSuccess={handleAuthSuccess}
               onResendConfirmation={resendSignupConfirmation}
+              onVerifyConfirmation={verifySignupOtp}
               onSubmit={handleAuthSubmit}
             />
           )}
