@@ -44,3 +44,6 @@ yarn-error.*
 /android
 .vercel
 .env*
+
+# Slint desktop build output
+/native/KasiVibe-Slint/target/

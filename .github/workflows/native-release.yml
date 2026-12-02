@@ -1,0 +1,128 @@
+name: KasiVibe-Slint release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Slint build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            libfontconfig1-dev \
+            libudev-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-shm0-dev \
+            libxcb-xfixes0-dev \
+            libxcb-xinput-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            pkg-config
+      - name: Build Linux binary and install package
+        run: |
+          cargo build --locked --release --manifest-path native/KasiVibe-Slint/Cargo.toml
+          package="$RUNNER_TEMP/kasivibe-slint-linux"
+          mkdir -p "$package"
+          cp native/KasiVibe-Slint/target/release/kasivibe-slint "$package/"
+          cp native/KasiVibe-Slint/packaging/linux/install.sh "$package/"
+          chmod +x "$package/install.sh"
+          tar -czf "$RUNNER_TEMP/KasiVibe-Slint-linux-x64.tar.gz" -C "$package" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: ${{ runner.temp }}/KasiVibe-Slint-linux-x64.tar.gz
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Windows binary and install package
+        shell: pwsh
+        run: |
+          cargo build --locked --release --manifest-path native/KasiVibe-Slint/Cargo.toml
+          $package = Join-Path $env:RUNNER_TEMP "kasivibe-slint-windows"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item native/KasiVibe-Slint/target/release/kasivibe-slint.exe $package
+          Copy-Item native/KasiVibe-Slint/packaging/windows/install.ps1 $package
+          Compress-Archive -Path (Join-Path $package "*") -DestinationPath (Join-Path $env:RUNNER_TEMP "KasiVibe-Slint-windows-x64.zip")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: ${{ runner.temp }}/KasiVibe-Slint-windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build universal macOS app and disk image
+        shell: bash
+        run: |
+          manifest="native/KasiVibe-Slint/Cargo.toml"
+          cargo build --locked --release --manifest-path "$manifest" --target aarch64-apple-darwin
+          cargo build --locked --release --manifest-path "$manifest" --target x86_64-apple-darwin
+
+          package="$RUNNER_TEMP/KasiVibe-Slint.app"
+          mkdir -p "$package/Contents/MacOS"
+          lipo -create \
+            native/KasiVibe-Slint/target/aarch64-apple-darwin/release/kasivibe-slint \
+            native/KasiVibe-Slint/target/x86_64-apple-darwin/release/kasivibe-slint \
+            -output "$package/Contents/MacOS/kasivibe-slint"
+          chmod +x "$package/Contents/MacOS/kasivibe-slint"
+
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("native/KasiVibe-Slint/Cargo.toml", "rb"))["package"]["version"])')"
+          sed "s/@VERSION@/$version/g" native/KasiVibe-Slint/packaging/macos/Info.plist \
+            > "$package/Contents/Info.plist"
+          hdiutil create \
+            -volname "KasiVibe-Slint" \
+            -srcfolder "$package" \
+            -ov \
+            -format UDZO \
+            "$RUNNER_TEMP/KasiVibe-Slint-macos-universal.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: ${{ runner.temp }}/KasiVibe-Slint-macos-universal.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Create the public release and attach platform packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("native/KasiVibe-Slint/Cargo.toml", "rb"))["package"]["version"])')"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME must match Cargo package version v$version." >&2
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --title "KasiVibe-Slint $version" \
+            --generate-notes

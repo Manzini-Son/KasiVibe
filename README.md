@@ -57,6 +57,16 @@ The Supabase migrations create the profile and post tables, profile-creation tri
 
 Uploaded video files are served directly from the R2 public domain and played using Expo Video. MP4/H.264 is the most broadly compatible format. The Worker currently supports JPEG, PNG, WebP, MP4, QuickTime, WebM, and M4V uploads up to 50 MB; it does not transcode video.
 
+## KasiVibe-Slint installation from the website
+
+On web, the install control makes a best-effort `kasivibe://` protocol probe when it appears. If the browser indicates that it switched to the native app, the **Install Application** control is hidden. Otherwise, the page checks the latest public GitHub Release and selects an installer asset matching the detected OS. Native installers must register the `kasivibe` protocol for this probe to work.
+
+Browsers do not provide a reliable, universal way to inspect whether a native program is installed. The protocol probe can be blocked or prompt the user to open KasiVibe-Slint, so this is not definitive detection; installation still requires the user to download and approve the OS installer. iOS installation must use an App Store or TestFlight listing, not a direct APK/IPA download.
+
+The public repository currently has no published release, so no desktop or Android installer is available yet. The desktop workflow publishes Windows x64 `.zip`, macOS universal `.dmg`, and Linux x64 `.tar.gz` packages; Android `.apk` assets are not built yet. Other package formats remain available from the release page for manual selection.
+
+The Slint source and desktop release workflow live in [`native/KasiVibe-Slint`](./native/KasiVibe-Slint). To publish desktop download assets, commit and push changes, then push a `vX.Y.Z` tag matching that project's Cargo package version (currently `v0.1.0`). GitHub Actions builds the Linux x64, Windows x64, and universal macOS packages and creates the public release with those assets. Ensure Actions are enabled and the workflow token has `contents: write`; Android and iOS release assets are not configured yet.
+
 ## Administrator impersonation and audit
 
 The impersonation migration requires administrators to be assigned the server-managed Supabase Auth `app_metadata.role = "admin"` value. Set this only through a trusted Supabase admin environment; never accept it from user-editable metadata or the app. The database checks both the signed JWT claim and the current `auth.users.raw_app_meta_data` value before starting or continuing a session.

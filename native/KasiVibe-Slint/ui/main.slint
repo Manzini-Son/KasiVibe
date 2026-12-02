@@ -1,0 +1,264 @@
+import { Button, LineEdit, ScrollView } from "std-widgets.slint";
+
+export struct FeedPost {
+    author: string,
+    handle: string,
+    content: string,
+    media-label: string,
+    counts: string,
+}
+
+export component MainWindow inherits Window {
+    title: "KasiVibe";
+    min-width: 360px;
+    min-height: 640px;
+    preferred-width: 1080px;
+    preferred-height: 780px;
+    background: #0D0E12;
+
+    in-out property <string> update-status: "Checking for updates…";
+    in-out property <string> update-link: "";
+    in-out property <bool> update-check-complete: false;
+    in-out property <bool> show-app: false;
+    in-out property <string> email: "";
+    in-out property <string> password: "";
+    in-out property <string> auth-status: "";
+    in-out property <string> viewer-name: "";
+    in-out property <bool> signed-in: false;
+    in-out property <[FeedPost]> feed-posts: [];
+    callback check-again();
+    callback continue-offline();
+    callback open-release(string);
+    callback sign-in(string, string);
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 42px;
+                height: 42px;
+                border-radius: 12px;
+                background: #E5A93C;
+                Text {
+                    text: "K";
+                    color: #0D0E12;
+                    font-size: 25px;
+                    font-weight: 900;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: "KasiVibe";
+                    color: #FFFFFF;
+                    font-size: 23px;
+                    font-weight: 800;
+                }
+                Text {
+                    text: "Community • culture • connection";
+                    color: #8B93A5;
+                    font-size: 12px;
+                }
+            }
+            Rectangle { }
+            Text {
+                text: "NATIVE PREVIEW";
+                color: #00E5FF;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            height: 1px;
+            background: #252932;
+        }
+
+        if !root.show-app: VerticalLayout {
+            alignment: center;
+            spacing: 16px;
+            Rectangle { height: 1px; }
+            Rectangle {
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: #232731;
+                background: #181A20;
+                VerticalLayout {
+                    padding: 24px;
+                    spacing: 12px;
+                    Text {
+                        text: "Checking KasiVibe updates";
+                        color: #FFFFFF;
+                        font-size: 21px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: root.update-status;
+                        color: #8B93A5;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button {
+                            text: "Check again";
+                            clicked => { root.check-again(); }
+                        }
+                        Button {
+                            text: "Continue without updating";
+                            enabled: root.update-check-complete;
+                            clicked => { root.continue-offline(); }
+                        }
+                        if root.update-link != "": Button {
+                            text: "View release";
+                            clicked => { root.open-release(root.update-link); }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 1px; }
+        }
+
+        if root.show-app: HorizontalLayout {
+            spacing: 18px;
+            Rectangle {
+                width: 220px;
+                border-radius: 14px;
+                background: #0F1117;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text { text: "EXPLORE"; color: #656D7E; font-size: 11px; font-weight: 700; }
+                    Text { text: "⌂   Home"; color: #00E5FF; font-size: 15px; }
+                    Text { text: "♨   Trending"; color: #8B93A5; font-size: 15px; }
+                    Text { text: "◎   Explore"; color: #8B93A5; font-size: 15px; }
+                    Rectangle { height: 1px; background: #252932; }
+                    Text {
+                        text: root.signed-in ? ("Signed in as " + root.viewer-name) : "Sign in to see your KasiVibe feed.";
+                        color: #8B93A5;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { }
+                    Text { text: "Native sign-in and feed preview"; color: #656D7E; font-size: 11px; }
+                }
+            }
+            Rectangle {
+                border-radius: 14px;
+                border-width: 1px;
+                border-color: #232731;
+                background: #181A20;
+                if !root.signed-in: VerticalLayout {
+                    padding: 22px;
+                    spacing: 12px;
+                    Text {
+                        text: "Sign in to KasiVibe";
+                        color: #FFFFFF;
+                        font-size: 23px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: "Use your existing KasiVibe account. Your credentials are sent only to the configured Supabase Auth endpoint.";
+                        color: #8B93A5;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    LineEdit {
+                        placeholder-text: "Email address";
+                        text <=> root.email;
+                    }
+                    LineEdit {
+                        placeholder-text: "Password";
+                        input-type: InputType.password;
+                        text <=> root.password;
+                    }
+                    Button {
+                        text: "Sign In";
+                        clicked => { root.sign-in(root.email, root.password); }
+                    }
+                    Text {
+                        text: root.auth-status;
+                        color: #8B93A5;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.signed-in: VerticalLayout {
+                    padding: 22px;
+                    spacing: 12px;
+                    Text {
+                        text: "Home feed";
+                        color: #FFFFFF;
+                        font-size: 23px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: "Welcome, " + root.viewer-name;
+                        color: #00E5FF;
+                        font-size: 14px;
+                    }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 10px;
+                            for post in root.feed-posts: Rectangle {
+                                border-radius: 12px;
+                                border-width: 1px;
+                                border-color: #232731;
+                                background: #0F1117;
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: post.author + "  @" + post.handle;
+                                        color: #00E5FF;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                    }
+                                    Text {
+                                        text: post.content;
+                                        color: #FFFFFF;
+                                        font-size: 14px;
+                                        wrap: word-wrap;
+                                    }
+                                    if post.media-label != "": Text {
+                                        text: post.media-label;
+                                        color: #8B93A5;
+                                        font-size: 12px;
+                                        wrap: word-wrap;
+                                    }
+                                    Text {
+                                        text: post.counts;
+                                        color: #656D7E;
+                                        font-size: 11px;
+                                    }
+                                }
+                            }
+                            if root.feed-posts.length == 0: Text {
+                                text: root.auth-status;
+                                color: #8B93A5;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+                if !root.signed-in: Rectangle {
+                    VerticalLayout {
+                        Rectangle { height: 1px; background: #252932; }
+                        Text {
+                            text: "The original Expo app has not been changed.";
+                            color: #00E5FF;
+                            font-size: 13px;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

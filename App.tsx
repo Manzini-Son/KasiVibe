@@ -38,7 +38,7 @@ import { ImpersonationModal } from './src/components/ImpersonationModal';
 import { ReportModal } from './src/components/ReportModal';
 import { DesktopSidebar } from './src/components/DesktopSidebar';
 import { DesktopWidgets } from './src/components/DesktopWidgets';
-import { PWAInstallButton } from './src/components/PWAInstallButton';
+import { ApplicationInstallButton } from './src/components/ApplicationInstallButton';
 import { AdminDashboard } from './src/components/AdminDashboard';
 import { getSuggestedProfilesByEngagement } from './src/utils/engagement';
 import { formatTimeAgo } from './src/utils/timeAgo';
@@ -1778,6 +1778,7 @@ export default function App() {
               >
                 <Text style={styles.accessButtonText}>Sign in or create an account</Text>
               </TouchableOpacity>
+              {Platform.OS === 'web' && <ApplicationInstallButton />}
               {__DEV__ && (
                 <View style={styles.testAccountBanner}>
                   <View style={styles.testAccountCopy}>
@@ -1918,7 +1919,7 @@ export default function App() {
                 />
               )}
 
-              {Platform.OS === 'web' && <PWAInstallButton />}
+              {Platform.OS === 'web' && <ApplicationInstallButton />}
 
               {/* Active Filter Indicators */}
               {!showAdminDashboard && !!(selectedTagFilter || searchQuery) && (
