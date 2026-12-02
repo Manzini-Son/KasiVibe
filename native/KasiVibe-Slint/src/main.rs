@@ -81,6 +81,69 @@ fn required_setting(primary: &str, fallback: Option<&str>, label: &str) -> Resul
         .ok_or_else(|| format!("{label} is not configured. Set {primary} before starting the app."))
 }
 
+fn load_dotenv_file(path: &std::path::Path) {
+    let Ok(contents) = std::fs::read_to_string(path) else {
+        return;
+    };
+
+    for line in contents.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        if key.is_empty() || std::env::var_os(key).is_some() {
+            continue;
+        }
+        let value = value
+            .trim()
+            .trim_matches(|character| character == '"' || character == '\'');
+        if !value.is_empty() {
+            // SAFETY: the native app sets process-wide configuration once, before any worker threads start.
+            unsafe {
+                std::env::set_var(key, value);
+            }
+        }
+    }
+}
+
+fn load_local_environment() {
+    let mut candidates = vec![
+        std::env::current_dir()
+            .ok()
+            .map(|path| path.join(".env.local")),
+    ];
+
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(executable_dir) = executable.parent() {
+            candidates.push(Some(executable_dir.join(".env.local")));
+            let mut directory = Some(executable_dir);
+            while let Some(current) = directory {
+                candidates.push(Some(current.join(".env.local")));
+                directory = current.parent();
+            }
+        }
+    }
+
+    if let Ok(current_dir) = std::env::current_dir() {
+        let mut directory = Some(current_dir.as_path());
+        while let Some(current) = directory {
+            candidates.push(Some(current.join(".env.local")));
+            directory = current.parent();
+        }
+    }
+
+    let mut loaded = std::collections::HashSet::new();
+    for candidate in candidates.into_iter().flatten() {
+        if loaded.insert(candidate.clone()) {
+            load_dotenv_file(&candidate);
+        }
+    }
+}
+
 fn sign_in_and_load_feed(email: &str, password: &str) -> Result<FeedData, String> {
     let supabase_url = required_setting("EXPO_PUBLIC_SUPABASE_URL", None, "Supabase URL")?
         .trim_end_matches('/')
@@ -403,6 +466,7 @@ fn refresh_update_status(window: Weak<MainWindow>) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    load_local_environment();
     let window = MainWindow::new()?;
     let weak_window = window.as_weak();
     refresh_update_status(weak_window.clone());
