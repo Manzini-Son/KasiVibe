@@ -5,16 +5,59 @@ export struct FeedPost {
     handle: string,
     content: string,
     media-label: string,
+    media-url: string,
+    media-type: string,
     counts: string,
+}
+
+export struct SuggestedProfile {
+    name: string,
+    handle: string,
+    initial: string,
+}
+
+export struct TrendingTopic {
+    tag: string,
+    count: string,
+}
+
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active: false;
+
+    height: 48px;
+    border-radius: 12px;
+    background: active ? #123238 : #00000000;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        spacing: 14px;
+        Text {
+            text: root.icon;
+            color: root.active ? #00E5FF : #929AAA;
+            font-size: 19px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            width: 22px;
+        }
+        Text {
+            text: root.label;
+            color: root.active ? #00E5FF : #929AAA;
+            font-size: 14px;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
 }
 
 export component MainWindow inherits Window {
     title: "KasiVibe";
     min-width: 360px;
     min-height: 640px;
-    preferred-width: 1080px;
+    preferred-width: 1366px;
     preferred-height: 780px;
-    background: #0D0E12;
+    background: #141519;
 
     in-out property <string> update-status: "Checking for updates…";
     in-out property <string> update-link: "";
@@ -26,12 +69,16 @@ export component MainWindow inherits Window {
     in-out property <string> viewer-name: "";
     in-out property <bool> signed-in: false;
     in-out property <[FeedPost]> feed-posts: [];
+    in-out property <[SuggestedProfile]> suggested-profiles: [];
+    in-out property <[TrendingTopic]> trending-topics: [];
+    in-out property <string> media-status: "";
     callback check-again();
     callback continue-offline();
     callback open-release(string);
+    callback open-media(string, string);
     callback sign-in(string, string);
 
-    VerticalLayout {
+    if !root.show-app: VerticalLayout {
         padding: 18px;
         spacing: 14px;
 
@@ -44,7 +91,7 @@ export component MainWindow inherits Window {
                 background: #E5A93C;
                 Text {
                     text: "K";
-                    color: #0D0E12;
+                    color: #141519;
                     font-size: 25px;
                     font-weight: 900;
                     horizontal-alignment: center;
@@ -61,7 +108,7 @@ export component MainWindow inherits Window {
                 }
                 Text {
                     text: "Community • culture • connection";
-                    color: #8B93A5;
+                    color: #929AAA;
                     font-size: 12px;
                 }
             }
@@ -75,20 +122,18 @@ export component MainWindow inherits Window {
             }
         }
 
-        Rectangle {
-            height: 1px;
-            background: #252932;
-        }
+        Rectangle { height: 1px; background: #292B33; }
 
-        if !root.show-app: VerticalLayout {
+        VerticalLayout {
             alignment: center;
             spacing: 16px;
             Rectangle { height: 1px; }
             Rectangle {
+                width: 560px;
                 border-radius: 18px;
                 border-width: 1px;
-                border-color: #232731;
-                background: #181A20;
+                border-color: #292B33;
+                background: #1D1F25;
                 VerticalLayout {
                     padding: 24px;
                     spacing: 12px;
@@ -100,7 +145,7 @@ export component MainWindow inherits Window {
                     }
                     Text {
                         text: root.update-status;
-                        color: #8B93A5;
+                        color: #929AAA;
                         font-size: 14px;
                         wrap: word-wrap;
                     }
@@ -124,37 +169,175 @@ export component MainWindow inherits Window {
             }
             Rectangle { height: 1px; }
         }
+    }
 
-        if root.show-app: HorizontalLayout {
-            spacing: 18px;
-            Rectangle {
-                width: 220px;
-                border-radius: 14px;
-                background: #0F1117;
+    if root.show-app: HorizontalLayout {
+        spacing: 0px;
+
+        if root.width >= 1100px: Rectangle {
+            width: 308px;
+            background: #141519;
+            border-width: 1px;
+            border-color: #292B33;
+
+            VerticalLayout {
+                padding-left: 73px;
+                padding-right: 16px;
+                padding-top: 20px;
+                padding-bottom: 20px;
+                spacing: 10px;
+
                 VerticalLayout {
-                    padding: 16px;
-                    spacing: 8px;
-                    Text { text: "EXPLORE"; color: #656D7E; font-size: 11px; font-weight: 700; }
-                    Text { text: "⌂   Home"; color: #00E5FF; font-size: 15px; }
-                    Text { text: "♨   Trending"; color: #8B93A5; font-size: 15px; }
-                    Text { text: "◎   Explore"; color: #8B93A5; font-size: 15px; }
-                    Rectangle { height: 1px; background: #252932; }
+                    height: 56px;
+                    alignment: center;
+                    spacing: 0px;
                     Text {
-                        text: root.signed-in ? ("Signed in as " + root.viewer-name) : "Sign in to see your KasiVibe feed.";
-                        color: #8B93A5;
-                        font-size: 13px;
-                        wrap: word-wrap;
+                        text: "✣";
+                        color: #FF8A00;
+                        font-size: 19px;
+                        horizontal-alignment: center;
                     }
-                    Rectangle { }
-                    Text { text: "Native sign-in and feed preview"; color: #656D7E; font-size: 11px; }
+                    Text {
+                        text: "KasiVibe";
+                        color: #00E5FF;
+                        font-size: 21px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                Rectangle { height: 4px; }
+                NavItem { icon: "⌂"; label: "Home"; active: true; }
+                NavItem { icon: "♨"; label: "Trending"; }
+                NavItem { icon: "◎"; label: "Explore"; }
+                NavItem { icon: "▥"; label: "Admin dashboard"; }
+                NavItem { icon: "✉"; label: "Mail"; }
+                NavItem { icon: "♙"; label: "Profile"; }
+                NavItem { icon: "ⓘ"; label: "About"; }
+
+                Rectangle { }
+
+                Rectangle {
+                    height: 1px;
+                    background: #292B33;
+                }
+                Rectangle {
+                    height: 44px;
+                    border-radius: 12px;
+                    background: #E5A93C;
+                    Text {
+                        text: "⊕  Post";
+                        color: #111111;
+                        font-size: 14px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle { height: 6px; }
+                Rectangle {
+                    height: 56px;
+                    border-radius: 12px;
+                    background: #1D1F25;
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 10px;
+                        Rectangle {
+                            width: 38px;
+                            height: 38px;
+                            border-radius: 19px;
+                            border-width: 2px;
+                            border-color: #00E5FF;
+                            background: #10272C;
+                            Text {
+                                text: root.signed-in ? "●" : "?";
+                                color: #00E5FF;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: root.signed-in ? root.viewer-name : "Welcome to KasiVibe";
+                                color: #FFFFFF;
+                                font-size: 12px;
+                                font-weight: 700;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.signed-in ? "Community member" : "Sign in to get started";
+                                color: #E5A93C;
+                                font-size: 10px;
+                                overflow: elide;
+                            }
+                        }
+                        Text {
+                            text: "›";
+                            color: #929AAA;
+                            font-size: 18px;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
             }
-            Rectangle {
-                border-radius: 14px;
+        }
+
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 28px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                height: 82px;
+                alignment: end;
+                padding-right: 4px;
+                spacing: 10px;
+                Rectangle { }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Rectangle {
+                        width: 200px;
+                        height: 36px;
+                        border-radius: 10px;
+                        background: #E5A93C;
+                        TouchArea {
+                            clicked => { root.check-again(); }
+                        }
+                        Text {
+                            text: "↧  Check for updates";
+                            color: #111111;
+                            font-size: 13px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: root.update-status;
+                        color: #929AAA;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.media-status;
+                        color: #E5A93C;
+                        font-size: 10px;
+                        horizontal-alignment: right;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            if !root.signed-in: Rectangle {
+                border-radius: 16px;
                 border-width: 1px;
-                border-color: #232731;
-                background: #181A20;
-                if !root.signed-in: VerticalLayout {
+                border-color: #292B33;
+                background: #1D1F25;
+                VerticalLayout {
                     padding: 22px;
                     spacing: 12px;
                     Text {
@@ -165,7 +348,7 @@ export component MainWindow inherits Window {
                     }
                     Text {
                         text: "Use your existing KasiVibe account. Your credentials are sent only to the configured Supabase Auth endpoint.";
-                        color: #8B93A5;
+                        color: #929AAA;
                         font-size: 14px;
                         wrap: word-wrap;
                     }
@@ -184,79 +367,352 @@ export component MainWindow inherits Window {
                     }
                     Text {
                         text: root.auth-status;
-                        color: #8B93A5;
+                        color: #929AAA;
                         font-size: 13px;
                         wrap: word-wrap;
                     }
                 }
-                if root.signed-in: VerticalLayout {
-                    padding: 22px;
-                    spacing: 12px;
-                    Text {
-                        text: "Home feed";
-                        color: #FFFFFF;
-                        font-size: 23px;
-                        font-weight: 700;
-                    }
-                    Text {
-                        text: "Welcome, " + root.viewer-name;
-                        color: #00E5FF;
-                        font-size: 14px;
-                    }
-                    ScrollView {
+            }
+
+            if root.signed-in: ScrollView {
+                VerticalLayout {
+                    spacing: 16px;
+                    for post in root.feed-posts: Rectangle {
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: #292B33;
+                        background: #1D1F25;
                         VerticalLayout {
+                            padding: 14px;
                             spacing: 10px;
-                            for post in root.feed-posts: Rectangle {
-                                border-radius: 12px;
-                                border-width: 1px;
-                                border-color: #232731;
-                                background: #0F1117;
-                                VerticalLayout {
-                                    padding: 14px;
-                                    spacing: 8px;
+
+                            HorizontalLayout {
+                                height: 46px;
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 42px;
+                                    height: 42px;
+                                    border-radius: 21px;
+                                    border-width: 2px;
+                                    border-color: #00E5FF;
+                                    background: #10272C;
                                     Text {
-                                        text: post.author + "  @" + post.handle;
+                                        text: "●";
                                         color: #00E5FF;
-                                        font-size: 13px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 3px;
+                                    Text {
+                                        text: post.handle != "" ? ("@" + post.handle) : post.author;
+                                        color: #FFFFFF;
+                                        font-size: 14px;
                                         font-weight: 700;
                                     }
                                     Text {
-                                        text: post.content;
-                                        color: #FFFFFF;
-                                        font-size: 14px;
-                                        wrap: word-wrap;
+                                        text: "◆  KasiVibe community";
+                                        color: #E5A93C;
+                                        font-size: 10px;
                                     }
-                                    if post.media-label != "": Text {
-                                        text: post.media-label;
-                                        color: #8B93A5;
-                                        font-size: 12px;
-                                        wrap: word-wrap;
+                                }
+                                Rectangle { }
+                                Text {
+                                    text: "•••";
+                                    color: #929AAA;
+                                    font-size: 15px;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            if post.content != "": Text {
+                                text: post.content;
+                                color: #FFFFFF;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                            }
+
+                            if post.media-url != "": Rectangle {
+                                height: 280px;
+                                border-radius: 10px;
+                                background: #10191D;
+                                border-width: 1px;
+                                border-color: #26363B;
+                                TouchArea {
+                                    clicked => { root.open-media(post.media-url, post.media-type); }
+                                }
+                                VerticalLayout {
+                                    padding: 16px;
+                                    alignment: center;
+                                    spacing: 8px;
+                                    Text {
+                                        text: post.media-type == "video" ? "▶" : "▧";
+                                        color: #00E5FF;
+                                        font-size: 42px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
                                     }
                                     Text {
-                                        text: post.counts;
-                                        color: #656D7E;
+                                        text: post.media-type == "video"
+                                            ? "Open in your default media player"
+                                            : "Open in your default image viewer";
+                                        color: #FFFFFF;
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: post.media-label;
+                                        color: #929AAA;
                                         font-size: 11px;
+                                        horizontal-alignment: center;
                                     }
                                 }
                             }
-                            if root.feed-posts.length == 0: Text {
+
+                            HorizontalLayout {
+                                height: 24px;
+                                spacing: 14px;
+                                Text {
+                                    text: "◉  " + post.counts;
+                                    color: #929AAA;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle { }
+                                Text {
+                                    text: "KasiVibe";
+                                    color: #929AAA;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                    if root.feed-posts.length == 0: Rectangle {
+                        border-radius: 16px;
+                        border-width: 1px;
+                        border-color: #292B33;
+                        background: #1D1F25;
+                        VerticalLayout {
+                            padding: 22px;
+                            spacing: 8px;
+                            Text {
+                                text: "Your feed is ready";
+                                color: #FFFFFF;
+                                font-size: 18px;
+                                font-weight: 700;
+                            }
+                            Text {
                                 text: root.auth-status;
-                                color: #8B93A5;
+                                color: #929AAA;
                                 font-size: 13px;
                                 wrap: word-wrap;
                             }
                         }
                     }
                 }
-                if !root.signed-in: Rectangle {
+            }
+        }
+
+        if root.width >= 1100px: Rectangle {
+            width: 1px;
+            background: #292B33;
+        }
+
+        if root.width >= 1100px: VerticalLayout {
+            width: 378px;
+            padding-left: 16px;
+            padding-right: 74px;
+            padding-top: 16px;
+            spacing: 18px;
+
+            Rectangle {
+                height: 42px;
+                border-radius: 22px;
+                border-width: 1px;
+                border-color: #292B33;
+                background: #1D1F25;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "⌕";
+                        color: #929AAA;
+                        font-size: 19px;
+                        vertical-alignment: center;
+                    }
+                    LineEdit {
+                        placeholder-text: "Search posts, creators, or hashtags";
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 280px;
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #191B21;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
                     VerticalLayout {
-                        Rectangle { height: 1px; background: #252932; }
+                        spacing: 3px;
                         Text {
-                            text: "The original Expo app has not been changed.";
+                            text: "Suggested Profiles";
                             color: #00E5FF;
-                            font-size: 13px;
+                            font-size: 15px;
+                            font-weight: 800;
+                        }
+                        Text {
+                            text: "Community members to discover";
+                            color: #929AAA;
+                            font-size: 11px;
                         }
                     }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 10px;
+                            for profile in root.suggested-profiles: HorizontalLayout {
+                                height: 42px;
+                                spacing: 9px;
+                                Rectangle {
+                                    width: 38px;
+                                    height: 38px;
+                                    border-radius: 19px;
+                                    border-width: 1px;
+                                    border-color: #00E5FF;
+                                    background: #141519;
+                                    Text {
+                                        text: profile.initial;
+                                        color: #00E5FF;
+                                        font-size: 13px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text {
+                                        text: profile.name;
+                                        color: #F4F4F5;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: profile.handle != "" ? ("@" + profile.handle) : "KasiVibe member";
+                                        color: #929AAA;
+                                        font-size: 10px;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                            if root.suggested-profiles.length == 0: Text {
+                                text: "Sign in to discover community profiles.";
+                                color: #929AAA;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 240px;
+                border-radius: 16px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #191B21;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text {
+                            text: "↗ Trending";
+                            color: #00E5FF;
+                            font-size: 15px;
+                            font-weight: 800;
+                        }
+                        Text {
+                            text: "Top Trending Topics";
+                            color: #929AAA;
+                            font-size: 11px;
+                        }
+                    }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 8px;
+                            for topic in root.trending-topics: Rectangle {
+                                height: 48px;
+                                border-radius: 10px;
+                                background: #1D282E;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 10px;
+                                    Text {
+                                        text: topic.count;
+                                        color: #929AAA;
+                                        font-size: 10px;
+                                        vertical-alignment: center;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text {
+                                            text: "#" + topic.tag;
+                                            color: #00E5FF;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                        }
+                                        Text {
+                                            text: "Trending now";
+                                            color: #929AAA;
+                                            font-size: 10px;
+                                        }
+                                    }
+                                    Rectangle { }
+                                    Text {
+                                        text: "›";
+                                        color: #929AAA;
+                                        font-size: 16px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            if root.trending-topics.length == 0: Text {
+                                text: "Trending topics will appear as the community posts.";
+                                color: #929AAA;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { }
+            Rectangle {
+                height: 44px;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #15191E;
+                Text {
+                    text: "🔒  KasiVibe community";
+                    color: #929AAA;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
             }
         }

@@ -25,18 +25,22 @@ cargo test update_tests
 
 These tests cover newer/current releases, missing releases, draft/prerelease releases, and invalid version tags using a local HTTP mock; they do not contact GitHub or require credentials.
 
-The native project is not yet a feature-complete KasiVibe port. Registration, session persistence, profile/social/feed actions, R2 media upload, native media decoding/playback, push notifications, and remaining feature parity still need to be implemented and tested. The current feed displays text and media URLs only. Slint provides the UI; video decoding requires a separate platform-compatible media backend.
+The native project is not yet a feature-complete KasiVibe port. Registration, session persistence, profile/social/feed actions, R2 media upload, in-app media playback, push notifications, and remaining feature parity still need to be implemented and tested. On desktop, a feed image or video is downloaded from the configured Supabase/R2 origin (maximum 50 MB) and opened with the operating system's default application. On Android, the app sends the validated media URL and MIME type to Android's `ACTION_VIEW` resolver so the user's selected compatible media application can handle it. Slint does not decode or play media inside the app.
 
 ## Desktop releases and protocol registration
 
-Push a `vX.Y.Z` tag matching the package version in `Cargo.toml` to run `.github/workflows/native-release.yml`. The workflow builds a Linux x64 tarball, Windows x64 ZIP, and universal macOS DMG, then publishes them as assets on a GitHub Release. The GitHub Actions token needs `contents: write` permission.
+Push a `vX.Y.Z` tag matching the package version in `Cargo.toml` to run `.github/workflows/native-release.yml`. The workflow builds a Debian/Ubuntu x64 `.deb`, a per-user Windows x64 setup `.exe`, and a universal macOS `.pkg`, then publishes them as assets on a GitHub Release. The Linux package is only for Debian/Ubuntu-family distributions. The GitHub Actions token needs `contents: write` permission.
 
-The included installers register the `kasivibe://` URL scheme:
+The release packages register the `kasivibe://` URL scheme and include the app's public Supabase/R2 configuration at build time:
 
-- Linux: extract the tarball and run `./install.sh`; it installs for the current user and registers an XDG URL handler.
-- Windows: extract the ZIP and run `install.ps1`; it installs under the current user's Programs directory and adds a per-user registry handler.
-- macOS: move the app from the DMG into Applications; the app bundle's `Info.plist` declares the URL scheme.
+- Linux: install/remove the `.deb` with the system software installer or package manager. It installs the executable and desktop handler in system locations.
+- Windows: run the setup executable; it installs under the current user's Programs directory and registers a per-user protocol handler. Remove it from Windows **Settings > Apps**.
+- macOS: open the `.pkg` and approve installation to `/Applications`. To uninstall, move `KasiVibe-Slint.app` from Applications to Trash.
 
-These desktop packages are currently unsigned. Windows SmartScreen and macOS Gatekeeper may warn; production distribution should add code signing/notarization credentials. The Linux package does not bundle the host's GUI libraries, so the target system must provide the runtime libraries required by Slint. None of the packages require Rust to be installed. The first public release will not exist until a matching tag is pushed and the workflow succeeds.
+Browsers only download native installers; users must open the downloaded package and approve the OS prompt. They cannot silently install a desktop app. These desktop packages are currently unsigned. Windows SmartScreen and macOS Gatekeeper may warn; production distribution needs code-signing and notarization credentials. The Linux package does not bundle the host's GUI libraries, so the target system must provide the runtime libraries required by Slint. None of the packages require Rust to be installed.
 
-Android APK and iOS IPA packaging are not included yet. They require mobile Slint build configuration; iOS distribution additionally requires Apple signing and App Store/TestFlight setup on macOS/Xcode.
+The release workflow requires the public GitHub repository variables `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `EXPO_PUBLIC_R2_PUBLIC_BASE_URL`. They are embedded in the binary so installed users do not need to configure them. Do not use a service-role key.
+
+The Android release job builds a 64-bit ARM APK (Android API 26+) using Slint's Android backend. It requires the repository Actions secrets `ANDROID_RELEASE_KEYSTORE_BASE64` and `ANDROID_RELEASE_KEYSTORE_PASSWORD` for a stable release signature. Back up the signing keystore securely; replacing or losing it prevents existing installs from receiving in-place updates. Do not commit the keystore or put its password in a repository variable. Android browsers can download the APK, but users must approve installation for that browser and confirm the OS installation prompt.
+
+iOS IPA packaging is not included; it requires Apple signing and App Store/TestFlight setup on macOS/Xcode.

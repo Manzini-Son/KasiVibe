@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=KasiVibe-Slint
+Exec=/usr/bin/kasivibe-slint %u
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/kasivibe;

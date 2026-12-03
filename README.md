@@ -59,13 +59,21 @@ Uploaded video files are served directly from the R2 public domain and played us
 
 ## KasiVibe-Slint installation from the website
 
-On web, the install control makes a best-effort `kasivibe://` protocol probe when it appears. If the browser indicates that it switched to the native app, the **Install Application** control is hidden. Otherwise, the page checks the latest public GitHub Release and selects an installer asset matching the detected OS. Native installers must register the `kasivibe` protocol for this probe to work.
+On web, the **Download Installer** control makes a best-effort `kasivibe://` protocol probe when it appears. If the browser indicates that it switched to the native app, the control is hidden. Otherwise, the page checks the latest public GitHub Release and selects an installer asset matching the detected OS. Native installers must register the `kasivibe` protocol for this probe to work.
 
-Browsers do not provide a reliable, universal way to inspect whether a native program is installed. The protocol probe can be blocked or prompt the user to open KasiVibe-Slint, so this is not definitive detection; installation still requires the user to download and approve the OS installer. iOS installation must use an App Store or TestFlight listing, not a direct APK/IPA download.
+Web browsers cannot silently install native software. The button downloads the matching installer; the user must open it and approve the operating system's installation prompt. Android additionally asks the user to allow APK installs from the browser before confirming installation. This is a browser/OS security boundary and cannot be bypassed by the website. The protocol probe is best-effort, so it may be blocked or prompt the user to open KasiVibe-Slint and is not definitive app detection.
 
-The public repository currently has no published release, so no desktop or Android installer is available yet. The desktop workflow publishes Windows x64 `.zip`, macOS universal `.dmg`, and Linux x64 `.tar.gz` packages; Android `.apk` assets are not built yet. Other package formats remain available from the release page for manual selection.
+The release workflow publishes a Windows x64 setup `.exe` (per-user install and standard Apps & Features uninstaller), a universal macOS `.pkg` (installs to `/Applications`; uninstall by moving the app to Trash), a Linux x64 `.deb` for Debian/Ubuntu, and a signed arm64 Android `.apk` (Android 8.0/API 26+). Desktop packages are currently unsigned/not notarized, so Windows SmartScreen and macOS Gatekeeper may show warnings; production distribution requires signing certificates and macOS notarization. iOS app-store packages are not built.
 
-The Slint source and desktop release workflow live in [`native/KasiVibe-Slint`](./native/KasiVibe-Slint). To publish desktop download assets, commit and push changes, then push a `vX.Y.Z` tag matching that project's Cargo package version (currently `v0.1.0`). GitHub Actions builds the Linux x64, Windows x64, and universal macOS packages and creates the public release with those assets. Ensure Actions are enabled and the workflow token has `contents: write`; Android and iOS release assets are not configured yet.
+The Slint source and desktop release workflow live in [`native/KasiVibe-Slint`](./native/KasiVibe-Slint). Before publishing, add these public values as GitHub repository **Variables** so the native app can sign in and open R2 media without users configuring environment variables:
+
+- `EXPO_PUBLIC_SUPABASE_URL`
+- `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `EXPO_PUBLIC_R2_PUBLIC_BASE_URL`
+
+These are client-side values, not service-role credentials. The release workflow fails early if they are missing. To publish installers, push a `vX.Y.Z` tag matching the Cargo package version. Ensure Actions are enabled and the workflow token has `contents: write`.
+
+Android releases also require `ANDROID_RELEASE_KEYSTORE_BASE64` and `ANDROID_RELEASE_KEYSTORE_PASSWORD` in repository **Secrets**. Keep an offline backup of the keystore: Android only accepts updates signed with the same key.
 
 ## Administrator impersonation and audit
 

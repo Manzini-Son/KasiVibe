@@ -8,8 +8,27 @@ on:
 permissions:
   contents: read
 
+env:
+  EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+  EXPO_PUBLIC_R2_PUBLIC_BASE_URL: ${{ vars.EXPO_PUBLIC_R2_PUBLIC_BASE_URL }}
+
 jobs:
+  validate-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require public app configuration
+        env:
+          SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.EXPO_PUBLIC_R2_PUBLIC_BASE_URL }}
+        run: |
+          test -n "$SUPABASE_URL" || { echo "Set the EXPO_PUBLIC_SUPABASE_URL repository variable." >&2; exit 1; }
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "Set the EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY repository variable." >&2; exit 1; }
+          test -n "$R2_PUBLIC_BASE_URL" || { echo "Set the EXPO_PUBLIC_R2_PUBLIC_BASE_URL repository variable." >&2; exit 1; }
+
   linux:
+    needs: validate-config
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,49 +49,60 @@ jobs:
             libxkbcommon-dev \
             libxkbcommon-x11-dev \
             pkg-config
-      - name: Build Linux binary and install package
+      - name: Build Linux binary and Debian package
         run: |
           cargo build --locked --release --manifest-path native/KasiVibe-Slint/Cargo.toml
-          package="$RUNNER_TEMP/kasivibe-slint-linux"
-          mkdir -p "$package"
-          cp native/KasiVibe-Slint/target/release/kasivibe-slint "$package/"
-          cp native/KasiVibe-Slint/packaging/linux/install.sh "$package/"
-          chmod +x "$package/install.sh"
-          tar -czf "$RUNNER_TEMP/KasiVibe-Slint-linux-x64.tar.gz" -C "$package" .
+          package="$RUNNER_TEMP/kasivibe-slint-deb"
+          mkdir -p "$package/DEBIAN" "$package/usr/bin" "$package/usr/share/applications"
+          cp native/KasiVibe-Slint/target/release/kasivibe-slint "$package/usr/bin/"
+          chmod 755 "$package/usr/bin/kasivibe-slint"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("native/KasiVibe-Slint/Cargo.toml", "rb"))["package"]["version"])')"
+          sed "s/@VERSION@/$version/g" native/KasiVibe-Slint/packaging/linux/control \
+            > "$package/DEBIAN/control"
+          cp native/KasiVibe-Slint/packaging/linux/kasivibe-slint.desktop \
+            "$package/usr/share/applications/kasivibe-slint.desktop"
+          dpkg-deb --build --root-owner-group "$package" \
+            "$RUNNER_TEMP/KasiVibe-Slint-linux-x64.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
-          path: ${{ runner.temp }}/KasiVibe-Slint-linux-x64.tar.gz
+          path: ${{ runner.temp }}/KasiVibe-Slint-linux-x64.deb
           if-no-files-found: error
 
   windows:
+    needs: validate-config
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build Windows binary and install package
+      - name: Build Windows binary and installer
         shell: pwsh
         run: |
           cargo build --locked --release --manifest-path native/KasiVibe-Slint/Cargo.toml
-          $package = Join-Path $env:RUNNER_TEMP "kasivibe-slint-windows"
-          New-Item -ItemType Directory -Force -Path $package | Out-Null
-          Copy-Item native/KasiVibe-Slint/target/release/kasivibe-slint.exe $package
-          Copy-Item native/KasiVibe-Slint/packaging/windows/install.ps1 $package
-          Compress-Archive -Path (Join-Path $package "*") -DestinationPath (Join-Path $env:RUNNER_TEMP "KasiVibe-Slint-windows-x64.zip")
+          choco install innosetup --yes --no-progress
+          $manifest = Get-Content native/KasiVibe-Slint/Cargo.toml -Raw
+          $version = [regex]::Match($manifest, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          if (-not $version) { throw "Could not read the Cargo package version." }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path -LiteralPath $iscc)) { throw "Inno Setup compiler not found: $iscc" }
+          $binary = (Resolve-Path native/KasiVibe-Slint/target/release/kasivibe-slint.exe).Path
+          & $iscc "/DAppVersion=$version" "/DBinaryPath=$binary" "/O$env:RUNNER_TEMP" "/FKasiVibe-Slint-windows-x64-Setup" native/KasiVibe-Slint/packaging/windows/KasiVibe-Slint.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE." }
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
-          path: ${{ runner.temp }}/KasiVibe-Slint-windows-x64.zip
+          path: ${{ runner.temp }}/KasiVibe-Slint-windows-x64-Setup.exe
           if-no-files-found: error
 
   macos:
+    needs: validate-config
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - name: Build universal macOS app and disk image
+      - name: Build universal macOS app and installer package
         shell: bash
         run: |
           manifest="native/KasiVibe-Slint/Cargo.toml"
@@ -90,20 +120,79 @@ jobs:
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("native/KasiVibe-Slint/Cargo.toml", "rb"))["package"]["version"])')"
           sed "s/@VERSION@/$version/g" native/KasiVibe-Slint/packaging/macos/Info.plist \
             > "$package/Contents/Info.plist"
-          hdiutil create \
-            -volname "KasiVibe-Slint" \
-            -srcfolder "$package" \
-            -ov \
-            -format UDZO \
-            "$RUNNER_TEMP/KasiVibe-Slint-macos-universal.dmg"
+          package_root="$RUNNER_TEMP/kasivibe-slint-pkg-root"
+          mkdir -p "$package_root/Applications"
+          mv "$package" "$package_root/Applications/KasiVibe-Slint.app"
+          pkgbuild \
+            --root "$package_root" \
+            --identifier za.co.kasivibe.slint \
+            --version "$version" \
+            --install-location / \
+            "$RUNNER_TEMP/KasiVibe-Slint-macos-universal.pkg"
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
-          path: ${{ runner.temp }}/KasiVibe-Slint-macos-universal.dmg
+          path: ${{ runner.temp }}/KasiVibe-Slint-macos-universal.pkg
+          if-no-files-found: error
+
+  android:
+    needs: validate-config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "cmake;3.31.0" \
+            "ndk;30.0.16248370"
+      - name: Prepare Android release signing key
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$ANDROID_RELEASE_KEYSTORE_BASE64" || {
+            echo "Set the ANDROID_RELEASE_KEYSTORE_BASE64 repository secret." >&2
+            exit 1
+          }
+          test -n "$ANDROID_RELEASE_KEYSTORE_PASSWORD" || {
+            echo "Set the ANDROID_RELEASE_KEYSTORE_PASSWORD repository secret." >&2
+            exit 1
+          }
+          keystore="$RUNNER_TEMP/kasivibe-release.keystore"
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          echo "CARGO_APK_RELEASE_KEYSTORE=$keystore" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$ANDROID_RELEASE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+      - name: Build signed Android APK
+        working-directory: native/KasiVibe-Slint
+        run: |
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
+          cargo install cargo-apk2 --locked
+          cargo apk2 build --target aarch64-linux-android --lib --release --locked
+          apk="$(find target -type f -path '*/apk/KasiVibe-Slint-android-arm64.apk' -print -quit)"
+          test -n "$apk" || {
+            echo "cargo-apk2 did not produce the expected arm64 APK." >&2
+            exit 1
+          }
+          cp "$apk" "$RUNNER_TEMP/KasiVibe-Slint-android-arm64.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: ${{ runner.temp }}/KasiVibe-Slint-android-arm64.apk
           if-no-files-found: error
 
   publish:
-    needs: [linux, windows, macos]
+    needs: [linux, windows, macos, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

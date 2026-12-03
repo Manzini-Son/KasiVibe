@@ -80,7 +80,7 @@ function installerPattern(platform: InstallerPlatform): RegExp | null {
     case 'macos':
       return /(?:macos|mac|darwin).*universal.*\.(?:dmg|pkg)$/i;
     case 'linux':
-      return /linux.*(?:x64|x86_64).*\.(?:appimage|tar\.gz)$/i;
+      return /linux.*(?:x64|x86_64).*\.(?:deb|appimage|tar\.gz)$/i;
     case 'android':
       return /android.*\.apk$/i;
     default:
@@ -108,13 +108,13 @@ function platformLabel(platform: InstallerPlatform): string {
 function installInstructions(platform: InstallerPlatform): string {
   switch (platform) {
     case 'windows':
-      return 'Download and extract the Windows package, then run install.ps1.';
+      return 'Run the downloaded Windows installer. Remove KasiVibe from Settings > Apps.';
     case 'macos':
-      return 'Open the macOS disk image and move KasiVibe-Slint to Applications.';
+      return 'Open the downloaded package and approve installation. To uninstall, move KasiVibe-Slint from Applications to Trash.';
     case 'linux':
-      return 'Download and extract the Linux package, then run install.sh.';
+      return 'Open the Debian/Ubuntu package in your software installer. Remove it using that installer or your package manager.';
     case 'android':
-      return 'Download the APK and approve its installation on your device.';
+      return 'Download the APK, allow installs from this browser when Android asks, then confirm installation. Remove KasiVibe from Settings > Apps.';
     default:
       return `Download the KasiVibe-Slint package for ${platformLabel(platform)}.`;
   }
@@ -251,10 +251,10 @@ export const ApplicationInstallButton: React.FC = () => {
         onPress={handleInstall}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel="Install Application"
+        accessibilityLabel="Download Installer"
       >
         <Feather name="download" size={16} color={Colors.buttonTextDark} />
-        <Text style={styles.buttonText}>Install Application</Text>
+        <Text style={styles.buttonText}>Download Installer</Text>
       </TouchableOpacity>
       {!!installMessage && <Text style={styles.helpText}>{installMessage}</Text>}
     </View>

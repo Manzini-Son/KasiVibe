@@ -1,0 +1,14 @@
+Package: kasivibe-slint
+Version: @VERSION@
+Section: net
+Priority: optional
+Architecture: amd64
+Depends: libc6, libgcc-s1, libfontconfig1, libfreetype6, libxml2, zlib1g,
+ libbz2-1.0, libpng16-16, libharfbuzz0b, libbrotli1, libglib2.0-0,
+ libgraphite2-3, libpcre2-8-0, liblzma5, libx11-6, libx11-xcb1, libxcb1,
+ libxcb-render0, libxcb-shape0, libxcb-xfixes0, libxcb-shm0, libxcb-xinput0,
+ libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0,
+ libwayland-egl1, libegl1
+Maintainer: KasiVibe
+Description: KasiVibe desktop client
+ Native Slint desktop client for KasiVibe, including kasivibe:// link handling.
