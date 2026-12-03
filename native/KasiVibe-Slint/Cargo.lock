@@ -2582,7 +2582,7 @@ dependencies = [
 
 [[package]]
 name = "kasivibe-slint"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jni 0.22.4",
  "open",
