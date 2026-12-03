@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag to build and publish (for example, v0.1.2)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -32,6 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Slint build dependencies
         run: |
@@ -74,6 +82,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Build Windows binary and installer
         shell: pwsh
@@ -99,6 +109,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -140,6 +152,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -180,7 +194,7 @@ jobs:
         run: |
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
           cargo install cargo-apk2 --locked
-          cargo apk2 build --target aarch64-linux-android --lib --release --locked
+          cargo apk2 build --target aarch64-linux-android --lib --release
           apk="$(find target -type f -path '*/apk/KasiVibe-Slint-android-arm64.apk' -print -quit)"
           test -n "$apk" || {
             echo "cargo-apk2 did not produce the expected arm64 APK." >&2
@@ -200,6 +214,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
@@ -208,12 +224,17 @@ jobs:
       - name: Create the public release and attach platform packages
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("native/KasiVibe-Slint/Cargo.toml", "rb"))["package"]["version"])')"
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "Tag $GITHUB_REF_NAME must match Cargo package version v$version." >&2
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Release tag must use the vX.Y.Z format." >&2
             exit 1
           fi
-          gh release create "$GITHUB_REF_NAME" release-assets/* \
+          if [ "$RELEASE_TAG" != "v$version" ]; then
+            echo "Tag $RELEASE_TAG must match Cargo package version v$version." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" release-assets/* \
             --title "KasiVibe-Slint $version" \
             --generate-notes

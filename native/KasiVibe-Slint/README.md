@@ -29,7 +29,7 @@ The native project is not yet a feature-complete KasiVibe port. Registration, se
 
 ## Desktop releases and protocol registration
 
-Push a `vX.Y.Z` tag matching the package version in `Cargo.toml` to run `.github/workflows/native-release.yml`. The workflow builds a Debian/Ubuntu x64 `.deb`, a per-user Windows x64 setup `.exe`, and a universal macOS `.pkg`, then publishes them as assets on a GitHub Release. The Linux package is only for Debian/Ubuntu-family distributions. The GitHub Actions token needs `contents: write` permission.
+Push a `vX.Y.Z` tag matching the package version in `Cargo.toml` to run `.github/workflows/native-release.yml`. The workflow builds a Debian/Ubuntu x64 `.deb`, a per-user Windows x64 setup `.exe`, and a universal macOS `.pkg`, then publishes them as assets on a GitHub Release. The Linux package is only for Debian/Ubuntu-family distributions. The GitHub Actions token needs `contents: write` permission. If a tag's release run fails, start the workflow manually from the default branch and enter that existing tag as `release_tag` to retry it without moving the tag.
 
 The release packages register the `kasivibe://` URL scheme and include the app's public Supabase/R2 configuration at build time:
 
