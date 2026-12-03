@@ -1016,6 +1016,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) -> Result<(), slint::PlatformError> {
-    slint::android::init(app.clone())?;
+    slint::android::init(app.clone())
+        .map_err(|error| slint::PlatformError::from(error.to_string()))?;
     run_app(app)
 }
