@@ -45,6 +45,7 @@ export type Database = {
           date_of_birth: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date_of_birth: string
@@ -70,6 +71,7 @@ export type Database = {
           session_id: string
           target_user_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           admin_id: string
@@ -110,6 +112,7 @@ export type Database = {
           created_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           comment_id: string
           created_at?: string
@@ -143,6 +146,7 @@ export type Database = {
           target_id: string
           target_type: string
         }
+        ComputedFields: never
         Insert: {
           distinct_report_count: number
           target_id: string
@@ -165,6 +169,7 @@ export type Database = {
           target_id: string
           target_type: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           created_at?: string
@@ -194,6 +199,7 @@ export type Database = {
           target_type: string
           triggered_at: string
         }
+        ComputedFields: never
         Insert: {
           distinct_report_count: number
           id?: never
@@ -221,6 +227,7 @@ export type Database = {
           recipient_id: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -260,6 +267,7 @@ export type Database = {
           followed_id: string
           follower_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           followed_id: string
@@ -295,6 +303,7 @@ export type Database = {
           post_id: string
           shared_by: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           group_id: string
@@ -344,6 +353,7 @@ export type Database = {
           target_user_id: string
           token_nonce: string
         }
+        ComputedFields: never
         Insert: {
           admin_id: string
           ended_at?: string | null
@@ -366,6 +376,66 @@ export type Database = {
         }
         Relationships: []
       }
+      message_notification_preferences: {
+        Row: {
+          enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_notification_preferences_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      message_push_subscriptions: {
+        Row: {
+          created_at: string
+          platform: string
+          push_endpoint: string
+          subscription: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          platform: string
+          push_endpoint: string
+          subscription: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          platform?: string
+          push_endpoint?: string
+          subscription?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       post_comments: {
         Row: {
           author_id: string
@@ -375,6 +445,7 @@ export type Database = {
           likes_count: number
           post_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           content: string
@@ -415,6 +486,7 @@ export type Database = {
           post_id: string
           shared_by: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -451,6 +523,7 @@ export type Database = {
           reaction_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           post_id: string
@@ -486,6 +559,7 @@ export type Database = {
           post_id: string
           viewer_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           post_id: string
@@ -532,6 +606,7 @@ export type Database = {
           sharp_count: number
           views_count: number
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           boza_count?: number
@@ -600,6 +675,7 @@ export type Database = {
           kasi: string
           posts_count: number
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           bio?: string
@@ -636,6 +712,7 @@ export type Database = {
           group_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           group_id: string
@@ -670,6 +747,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -698,6 +776,7 @@ export type Database = {
           blocker_id: string
           created_at: string
         }
+        ComputedFields: never
         Insert: {
           blocked_id: string
           blocker_id: string
@@ -730,7 +809,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      active_impersonation_session_id: { Args: never; Returns: string }
+      active_impersonation_session_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       create_share_group: {
         Args: { group_name: string }
         Returns: {
@@ -739,9 +821,12 @@ export type Database = {
           name: string
         }[]
       }
-      delete_user_account: { Args: never; Returns: undefined }
-      effective_user_id: { Args: never; Returns: string }
-      is_current_admin: { Args: never; Returns: boolean }
+      delete_user_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      effective_user_id: { Args: Record<PropertyKey, never>; Returns: string }
+      is_current_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_share_group_member: {
         Args: { target_group_id: string; target_user_id: string }
         Returns: boolean
@@ -753,8 +838,23 @@ export type Database = {
           views_count: number
         }[]
       }
-      request_client_ip: { Args: never; Returns: unknown }
-      request_impersonation_token: { Args: never; Returns: string }
+      register_message_push_subscription: {
+        Args: { p_endpoint: string; p_platform: string; p_subscription: Json }
+        Returns: undefined
+      }
+      remove_message_push_subscriptions: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      request_client_ip: { Args: Record<PropertyKey, never>; Returns: unknown }
+      request_impersonation_token: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      set_message_notification_preference: {
+        Args: { p_enabled: boolean }
+        Returns: undefined
+      }
       start_impersonation: {
         Args: { reason: string; target_user_id: string }
         Returns: string
