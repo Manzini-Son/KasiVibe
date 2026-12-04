@@ -12,6 +12,8 @@ slint::include_modules!();
 
 const RELEASE_REPOSITORY: &str = "Manzini-Son/KasiVibe";
 const MAX_MEDIA_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_INLINE_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
+const MAX_INLINE_PREVIEWS: usize = 12;
 
 fn bundled_public_setting(name: &str) -> Option<&'static str> {
     match name {
@@ -81,9 +83,20 @@ struct BlockedUser {
 
 struct FeedData {
     viewer_name: String,
-    posts: Vec<FeedPost>,
+    posts: Vec<FeedPostData>,
     suggested_profiles: Vec<SuggestedProfile>,
     trending_topics: Vec<TrendingTopic>,
+}
+
+struct FeedPostData {
+    author: String,
+    handle: String,
+    content: String,
+    media_label: String,
+    media_url: String,
+    media_type: String,
+    media_image: Option<(Vec<u8>, String)>,
+    counts: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -269,7 +282,8 @@ fn sign_in_and_load_feed(email: &str, password: &str) -> Result<FeedData, String
         .json::<Vec<Post>>()
         .map_err(|error| format!("Could not read the feed: {error}"))?;
 
-    let feed_posts: Vec<FeedPost> = posts
+    let mut inline_preview_count = 0;
+    let feed_posts: Vec<FeedPostData> = posts
         .into_iter()
         .filter_map(|post| {
             let profile = profiles.get(&post.author_id)?;
@@ -286,17 +300,35 @@ fn sign_in_and_load_feed(email: &str, password: &str) -> Result<FeedData, String
                     ),
                     _ => ("", "", ""),
                 };
-            Some(FeedPost {
+            let mut media_label = media_label.to_string();
+            let media_image = if media_type == "image" && inline_preview_count < MAX_INLINE_PREVIEWS
+            {
+                inline_preview_count += 1;
+                match download_inline_image(media_url) {
+                    Ok(image) => Some(image),
+                    Err(error) => {
+                        media_label = error;
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            if media_type == "image" && media_image.is_none() && media_label == "Image attachment" {
+                media_label = "Tap to open image".into();
+            }
+            Some(FeedPostData {
                 author: profile
                     .display_name
                     .as_deref()
                     .unwrap_or("KasiVibe member")
-                    .into(),
-                handle: profile.handle.as_deref().unwrap_or("").into(),
-                content: post.content.into(),
-                media_label: media_label.into(),
-                media_url: media_url.into(),
-                media_type: media_type.into(),
+                    .to_string(),
+                handle: profile.handle.as_deref().unwrap_or("").to_string(),
+                content: post.content,
+                media_label,
+                media_url: media_url.to_string(),
+                media_type: media_type.to_string(),
+                media_image,
                 counts: format!(
                     "Sharp {}   Boza {}   Hearts {}   Comments {}   Views {}",
                     post.sharp_count,
@@ -304,8 +336,7 @@ fn sign_in_and_load_feed(email: &str, password: &str) -> Result<FeedData, String
                     post.heart_count,
                     post.comments_count,
                     post.views_count
-                )
-                .into(),
+                ),
             })
         })
         .collect();
@@ -400,6 +431,48 @@ fn media_extension(media_type: &str, content_type: &str, media_url: &Url) -> Opt
         "jpeg" => "jpg",
         extension => extension,
     })
+}
+
+fn download_inline_image(raw_url: &str) -> Result<(Vec<u8>, String), String> {
+    let media_url = trusted_media_url(raw_url)?;
+    let client = Client::builder()
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| format!("Could not initialize the image preview: {error}"))?;
+    let response = client
+        .get(media_url.clone())
+        .send()
+        .map_err(|error| format!("Could not load the image preview: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "Could not load the image preview: server returned HTTP {}.",
+            response.status()
+        ));
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_INLINE_IMAGE_BYTES)
+    {
+        return Err("Image preview exceeds the 10 MB limit.".into());
+    }
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_owned();
+    let extension = media_extension("image", &content_type, &media_url)
+        .ok_or_else(|| format!("Unsupported image format: {content_type}"))?;
+    let mut bytes = Vec::new();
+    response
+        .take(MAX_INLINE_IMAGE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Could not read the image preview: {error}"))?;
+    if bytes.len() as u64 > MAX_INLINE_IMAGE_BYTES {
+        return Err("Image preview exceeds the 10 MB limit.".into());
+    }
+    Ok((bytes, extension.to_string()))
 }
 
 fn media_cache_directory() -> Result<PathBuf, String> {
@@ -634,7 +707,7 @@ mod android_intents {
     }
 }
 
-fn trending_topics(posts: &[FeedPost]) -> Vec<TrendingTopic> {
+fn trending_topics(posts: &[FeedPostData]) -> Vec<TrendingTopic> {
     let mut counts = std::collections::HashMap::<String, usize>::new();
     for post in posts {
         for word in post.content.split_whitespace() {
@@ -834,13 +907,14 @@ mod update_tests {
 
     #[test]
     fn trending_topics_are_normalized_and_ranked() {
-        let posts = [FeedPost {
+        let posts = [FeedPostData {
             author: "Member".into(),
             handle: "member".into(),
             content: "#Hip_Hop #comedy #hip_hop, #COMEDY!".into(),
             media_label: "".into(),
             media_url: "".into(),
             media_type: "".into(),
+            media_image: None,
             counts: "".into(),
         }];
 
@@ -985,7 +1059,43 @@ fn run_app(platform_app: PlatformAppHandle) -> Result<(), slint::PlatformError> 
                         match result {
                             Ok(feed) => {
                                 window.set_viewer_name(feed.viewer_name.into());
-                                window.set_feed_posts(ModelRc::new(VecModel::from(feed.posts)));
+                                let posts = feed.posts.into_iter().map(|post| {
+                                    let (media_image, has_preview, media_label) =
+                                        match post.media_image {
+                                            Some((bytes, extension)) => {
+                                                match slint::Image::load_from_data(
+                                                    &bytes,
+                                                    Some(&extension),
+                                                ) {
+                                                    Ok(image) => (image, true, post.media_label),
+                                                    Err(error) => (
+                                                        slint::Image::default(),
+                                                        false,
+                                                        format!(
+                                                            "Could not decode the image preview: {error}"
+                                                        ),
+                                                    ),
+                                                }
+                                            }
+                                            None => (
+                                                slint::Image::default(),
+                                                false,
+                                                post.media_label,
+                                            ),
+                                        };
+                                    FeedPost {
+                                        author: post.author.into(),
+                                        handle: post.handle.into(),
+                                        content: post.content.into(),
+                                        media_label: media_label.into(),
+                                        media_url: post.media_url.into(),
+                                        media_type: post.media_type.into(),
+                                        media_image,
+                                        has_preview,
+                                        counts: post.counts.into(),
+                                    }
+                                }).collect::<Vec<_>>();
+                                window.set_feed_posts(ModelRc::new(VecModel::from(posts)));
                                 window.set_suggested_profiles(ModelRc::new(VecModel::from(
                                     feed.suggested_profiles,
                                 )));

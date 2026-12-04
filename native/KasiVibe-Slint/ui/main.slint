@@ -7,6 +7,8 @@ export struct FeedPost {
     media-label: string,
     media-url: string,
     media-type: string,
+    media-image: image,
+    has-preview: bool,
     counts: string,
 }
 
@@ -440,10 +442,16 @@ export component MainWindow inherits Window {
                                 background: #10191D;
                                 border-width: 1px;
                                 border-color: #26363B;
+                                if post.has-preview: Image {
+                                    source: post.media-image;
+                                    image-fit: cover;
+                                    width: parent.width;
+                                    height: parent.height;
+                                }
                                 TouchArea {
                                     clicked => { root.open-media(post.media-url, post.media-type); }
                                 }
-                                VerticalLayout {
+                                if !post.has-preview: VerticalLayout {
                                     padding: 16px;
                                     alignment: center;
                                     spacing: 8px;
@@ -456,8 +464,8 @@ export component MainWindow inherits Window {
                                     }
                                     Text {
                                         text: post.media-type == "video"
-                                            ? "Open in your default media player"
-                                            : "Open in your default image viewer";
+                                            ? "Tap to play video"
+                                            : "Tap to view image";
                                         color: #FFFFFF;
                                         font-size: 14px;
                                         font-weight: 700;

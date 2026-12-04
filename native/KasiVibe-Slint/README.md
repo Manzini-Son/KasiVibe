@@ -25,7 +25,7 @@ cargo test update_tests
 
 These tests cover newer/current releases, missing releases, draft/prerelease releases, and invalid version tags using a local HTTP mock; they do not contact GitHub or require credentials.
 
-The native project is not yet a feature-complete KasiVibe port. Registration, session persistence, profile/social/feed actions, R2 media upload, in-app media playback, push notifications, and remaining feature parity still need to be implemented and tested. On desktop, a feed image or video is downloaded from the configured Supabase/R2 origin (maximum 50 MB) and opened with the operating system's default application. On Android, the app sends the validated media URL and MIME type to Android's `ACTION_VIEW` resolver so the user's selected compatible media application can handle it. Slint does not decode or play media inside the app.
+The native project is not yet a feature-complete KasiVibe port. Registration, session persistence, profile/social/feed actions, R2 media upload, inline video playback, push notifications, and remaining feature parity still need to be implemented and tested. Feed images are downloaded from the configured Supabase/R2 origin and displayed inline (up to 12 previews per feed load, 10 MB per image); tapping an image opens it in the device's default image viewer. Videos open with the device's default compatible media application. Inline video playback is not yet supported.
 
 ## Desktop releases and protocol registration
 
