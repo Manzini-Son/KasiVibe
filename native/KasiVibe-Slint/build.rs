@@ -4,6 +4,7 @@ fn main() {
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY",
         "EXPO_PUBLIC_R2_PUBLIC_BASE_URL",
+        "EXPO_PUBLIC_R2_MEDIA_API_URL",
     ] {
         println!("cargo:rerun-if-env-changed={variable}");
     }

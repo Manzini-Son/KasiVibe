@@ -6,6 +6,10 @@ compatibility_date = "2026-11-07"
 binding = "POST_MEDIA"
 bucket_name = "kasivibe-post-media"
 
+[media]
+binding = "MEDIA"
+remote = true
+
 [vars]
 SUPABASE_URL = "https://owrtwmjdxhbqyjyirpyx.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_zMsw1xCZstemtaaO6Zey8A_jnSbBuaL"

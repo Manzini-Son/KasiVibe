@@ -1,4 +1,5 @@
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const MAX_VIDEO_POSTER_BYTES = 5 * 1024 * 1024;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MEDIA_TYPES = new Map([
   ['image/jpeg', 'jpg'],
@@ -66,7 +67,7 @@ function corsHeaders(request, env) {
   if (origin && !allowedOrigins.includes(origin)) return null;
   return {
     'Access-Control-Allow-Origin': origin || '*',
-    'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-KasiVibe-Owner-Id',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -86,6 +87,140 @@ function getPublicBase(env) {
     throw new Error('R2_PUBLIC_BASE_URL must use HTTPS.');
   }
   return base;
+}
+
+function getVideoMedia(mediaUrl, env) {
+  let asset;
+  try {
+    asset = new URL(mediaUrl);
+  } catch {
+    return { error: 'A valid R2 video URL is required.', status: 400 };
+  }
+
+  const base = getPublicBase(env);
+  const basePath = base.pathname.replace(/\/+$/, '');
+  if (
+    asset.protocol !== 'https:' ||
+    asset.username ||
+    asset.password ||
+    asset.origin !== base.origin ||
+    !asset.pathname.startsWith(`${basePath}/posts/`)
+  ) {
+    return { error: 'The video URL does not belong to KasiVibe R2 storage.', status: 400 };
+  }
+
+  let key;
+  try {
+    key = decodeURIComponent(asset.pathname.slice(basePath.length + 1));
+  } catch {
+    return { error: 'The video URL is invalid.', status: 400 };
+  }
+
+  const match = key.match(
+    /^posts\/([0-9a-f-]{36})\/([0-9a-f-]{36})\.(mp4|mov|webm|m4v)$/i
+  );
+  if (!match || !UUID_PATTERN.test(match[1]) || !UUID_PATTERN.test(match[2])) {
+    return { error: 'The video URL is invalid.', status: 400 };
+  }
+  return {
+    key,
+    posterKey: `posters/${match[1].toLowerCase()}/${match[2].toLowerCase()}.jpg`,
+  };
+}
+
+function posterCacheKey(request, posterKey) {
+  const url = new URL(request.url);
+  url.pathname = '/media/thumbnail';
+  url.search = '';
+  url.searchParams.set('key', posterKey);
+  return new Request(url, { method: 'GET' });
+}
+
+function addCorsHeaders(response, headers) {
+  const responseHeaders = new Headers(response.headers);
+  for (const [name, value] of Object.entries(headers)) {
+    responseHeaders.set(name, value);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    headers: responseHeaders,
+  });
+}
+
+async function extractVideoPoster(env, key, time) {
+  const video = await env.POST_MEDIA.get(key);
+  if (!video) throw new Error('The video file was not found in R2.');
+
+  const transformed = env.MEDIA.input(video.body)
+    .transform({ width: 640, height: 360, fit: 'cover' })
+    .output({ mode: 'frame', time, format: 'jpg' });
+  const response = await transformed.response();
+  if (!response.ok) {
+    throw new Error(`Cloudflare could not extract a frame (HTTP ${response.status}).`);
+  }
+
+  const poster = await response.arrayBuffer();
+  if (poster.byteLength === 0 || poster.byteLength > MAX_VIDEO_POSTER_BYTES) {
+    throw new Error('Cloudflare returned an invalid video poster image.');
+  }
+  return poster;
+}
+
+async function handleThumbnail(request, env, headers) {
+  const mediaUrl = new URL(request.url).searchParams.get('url');
+  if (!mediaUrl) {
+    return jsonResponse({ error: 'A video URL is required.' }, 400, headers);
+  }
+
+  const media = getVideoMedia(mediaUrl, env);
+  if (media.error) return jsonResponse({ error: media.error }, media.status, headers);
+
+  const cache = caches.default;
+  const cacheKey = posterCacheKey(request, media.posterKey);
+  const cached = await cache.match(cacheKey);
+  if (cached) return addCorsHeaders(cached, headers);
+
+  const cacheControl = 'public, max-age=3600';
+  const storedPoster = await env.POST_MEDIA.get(media.posterKey);
+  if (storedPoster) {
+    const response = new Response(storedPoster.body, {
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': cacheControl,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+    await cache.put(cacheKey, response.clone());
+    return addCorsHeaders(response, headers);
+  }
+
+  let poster;
+  try {
+    poster = await extractVideoPoster(env, media.key, '1s');
+  } catch (firstFrameError) {
+    try {
+      poster = await extractVideoPoster(env, media.key, '0s');
+    } catch (fallbackError) {
+      console.error('Could not generate the video poster.', firstFrameError, fallbackError);
+      return jsonResponse({ error: 'Could not generate a poster for this video.' }, 422, headers);
+    }
+  }
+
+  await env.POST_MEDIA.put(media.posterKey, poster, {
+    httpMetadata: {
+      contentType: 'image/jpeg',
+      cacheControl,
+    },
+  });
+  const response = new Response(poster, {
+    headers: {
+      'Content-Type': 'image/jpeg',
+      'Cache-Control': cacheControl,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+  await cache.put(cacheKey, response.clone());
+  return addCorsHeaders(response, headers);
 }
 
 async function authenticate(request, env) {
@@ -323,6 +458,14 @@ async function handleDelete(request, env, user, headers) {
   const media = getOwnedMediaKey(payload?.url, env, user);
   if (media.error) return jsonResponse({ error: media.error }, media.status, headers);
   await env.POST_MEDIA.delete(media.key);
+  const video = media.key.match(
+    /^posts\/([0-9a-f-]{36})\/([0-9a-f-]{36})\.(mp4|mov|webm|m4v)$/i
+  );
+  if (video && UUID_PATTERN.test(video[1]) && UUID_PATTERN.test(video[2])) {
+    const posterKey = `posters/${video[1].toLowerCase()}/${video[2].toLowerCase()}.jpg`;
+    await env.POST_MEDIA.delete(posterKey);
+    await caches.default.delete(posterCacheKey(request, posterKey));
+  }
   return jsonResponse({ success: true }, 200, headers);
 }
 
@@ -337,6 +480,20 @@ export default {
     }
 
     const url = new URL(request.url);
+    if (url.pathname === '/media/thumbnail') {
+      if (request.method !== 'GET') {
+        return jsonResponse({ error: 'Method not allowed.' }, 405, headers);
+      }
+      if (!env.R2_PUBLIC_BASE_URL || !env.POST_MEDIA || !env.MEDIA) {
+        return jsonResponse({ error: 'Video poster generation is not configured.' }, 503, headers);
+      }
+      try {
+        return await handleThumbnail(request, env, headers);
+      } catch (error) {
+        console.error('KasiVibe video poster request failed.', error);
+        return jsonResponse({ error: 'Could not generate a poster for this video.' }, 500, headers);
+      }
+    }
     if (url.pathname !== '/media') {
       return jsonResponse({ error: 'Route not found.' }, 404, headers);
     }

@@ -19,7 +19,7 @@ KasiVibe uses Supabase Auth and Postgres for account registration, profiles, fee
    - Create the R2 bucket with `npx wrangler r2 bucket create kasivibe-post-media`.
    - Enable public reads for the bucket using a custom domain you control. Set that HTTPS origin as `R2_PUBLIC_BASE_URL` in [`cloudflare/wrangler.toml`](./cloudflare/wrangler.toml). Do not expose the R2 S3 API credentials to the app.
    - Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in that file to the same Supabase project values used by the app. Set `CORS_ALLOWED_ORIGINS` to the exact web app and local development origins that need browser uploads.
-   - Deploy with `npx wrangler deploy --config cloudflare/wrangler.toml`. The Worker validates each Supabase access token before it can upload or delete an object, and applies the 50 MB limit and supported media-type allow-list.
+   - Deploy with `npx wrangler deploy --config cloudflare/wrangler.toml`. The Worker validates each Supabase access token before it can upload or delete an object, applies the 50 MB limit and supported media-type allow-list, and uses its `MEDIA` binding to generate and cache video posters centrally.
    - Set `EXPO_PUBLIC_R2_MEDIA_API_URL` to the deployed Worker URL plus `/media`, and `EXPO_PUBLIC_R2_PUBLIC_BASE_URL` to the R2 custom domain origin. These are public endpoint URLs, not secrets. Restart Expo after setting them.
 5. Configure Resend:
    - Add and verify a sending domain you control in Resend, and publish the DNS records Resend provides (including SPF and DKIM). Wait for the domain to show as verified.
@@ -41,10 +41,10 @@ KasiVibe uses Supabase Auth and Postgres for account registration, profiles, fee
 8. In **Authentication → URL Configuration**, set **Site URL** to `https://www.kasivibe.co.za` and add `https://www.kasivibe.co.za/**` to **Redirect URLs**. Add only the additional local or mobile callback URLs you actually use. In **Authentication → Email → Templates → Confirm signup**, set the confirmation link to:
 
    ```html
-   <a href="{{ .ConfirmationURL }}">Confirm your email</a>
+   <a href="{{ .Token }}">Confirm your email</a>
    ```
 
-   Supabase verifies the confirmation token and redirects the user to the Site URL. Use `{{ .ConfirmationURL }}` rather than the app's `/api/auth/confirm` route: that route only runs on Vercel and is not included in the static Apache/shared-hosting export. After changing the template, ask users with pending accounts to request a new confirmation email, then open the newest link.
+   Supabase verifies the user by sending a unique 8 digit code to the user's email. After changing the template, ask users with pending accounts to request a new confirmation email, then open the newest link.
 9. Restart Expo after setting environment variables:
 
    ```bash
@@ -70,6 +70,7 @@ The Slint source and desktop release workflow live in [`native/KasiVibe-Slint`](
 - `EXPO_PUBLIC_SUPABASE_URL`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `EXPO_PUBLIC_R2_PUBLIC_BASE_URL`
+- `EXPO_PUBLIC_R2_MEDIA_API_URL`
 
 These are client-side values, not service-role credentials. The release workflow fails early if they are missing. To publish installers, push a `vX.Y.Z` tag matching the Cargo package version. Ensure Actions are enabled and the workflow token has `contents: write`.
 

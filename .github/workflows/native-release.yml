@@ -18,6 +18,7 @@ env:
   EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
   EXPO_PUBLIC_R2_PUBLIC_BASE_URL: ${{ vars.EXPO_PUBLIC_R2_PUBLIC_BASE_URL }}
+  EXPO_PUBLIC_R2_MEDIA_API_URL: ${{ vars.EXPO_PUBLIC_R2_MEDIA_API_URL }}
 
 jobs:
   validate-config:
@@ -28,10 +29,12 @@ jobs:
           SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           R2_PUBLIC_BASE_URL: ${{ vars.EXPO_PUBLIC_R2_PUBLIC_BASE_URL }}
+          R2_MEDIA_API_URL: ${{ vars.EXPO_PUBLIC_R2_MEDIA_API_URL }}
         run: |
           test -n "$SUPABASE_URL" || { echo "Set the EXPO_PUBLIC_SUPABASE_URL repository variable." >&2; exit 1; }
           test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "Set the EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY repository variable." >&2; exit 1; }
           test -n "$R2_PUBLIC_BASE_URL" || { echo "Set the EXPO_PUBLIC_R2_PUBLIC_BASE_URL repository variable." >&2; exit 1; }
+          test -n "$R2_MEDIA_API_URL" || { echo "Set the EXPO_PUBLIC_R2_MEDIA_API_URL repository variable." >&2; exit 1; }
 
   linux:
     needs: validate-config

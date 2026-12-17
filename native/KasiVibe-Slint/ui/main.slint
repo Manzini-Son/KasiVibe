@@ -1,21 +1,56 @@
-import { Button, LineEdit, ScrollView } from "std-widgets.slint";
+import { Button, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 
 export struct FeedPost {
+    id: string,
+    author-id: string,
     author: string,
     handle: string,
+    author-location: string,
     content: string,
+    hashtags: [string],
+    search-text: string,
+    engagement-score: int,
     media-label: string,
     media-url: string,
     media-type: string,
+    author-avatar-url: string,
+    author-avatar-image: image,
+    has-author-avatar: bool,
     media-image: image,
     has-preview: bool,
-    counts: string,
+    sharp-count: int,
+    boza-count: int,
+    heart-count: int,
+    comments-count: int,
+    views-count: int,
+    has-boza: bool,
+    has-heart: bool,
+    is-playing: bool,
 }
 
 export struct SuggestedProfile {
+    id: string,
     name: string,
     handle: string,
     initial: string,
+    avatar-url: string,
+    avatar-image: image,
+    has-avatar: bool,
+}
+
+export struct CommunityProfile {
+    id: string,
+    name: string,
+    handle: string,
+    bio: string,
+    kasi: string,
+    country: string,
+    avatar-url: string,
+    avatar-image: image,
+    has-avatar: bool,
+    followers-count: int,
+    following-count: int,
+    posts-count: int,
 }
 
 export struct TrendingTopic {
@@ -23,10 +58,46 @@ export struct TrendingTopic {
     count: string,
 }
 
+export struct MessageConversation {
+    peer-id: string,
+    name: string,
+    handle: string,
+    content: string,
+    time: string,
+    unread-count: int,
+    avatar-url: string,
+    avatar-image: image,
+    has-avatar: bool,
+}
+
+export struct ConversationMessage {
+    id: string,
+    sender-id: string,
+    sender-name: string,
+    sender-avatar-url: string,
+    sender-avatar-image: image,
+    has-sender-avatar: bool,
+    content: string,
+    time: string,
+}
+
+export struct PostComment {
+    id: string,
+    author: string,
+    handle: string,
+    avatar-url: string,
+    avatar-image: image,
+    has-avatar: bool,
+    content: string,
+    time: string,
+}
+
 component NavItem inherits Rectangle {
     in property <string> icon;
     in property <string> label;
     in property <bool> active: false;
+    in property <string> badge: "";
+    callback clicked();
 
     height: 48px;
     border-radius: 12px;
@@ -50,6 +121,25 @@ component NavItem inherits Rectangle {
             font-weight: root.active ? 700 : 500;
             vertical-alignment: center;
         }
+        if root.badge != "": Rectangle {
+            width: 22px;
+            height: 16px;
+            border-radius: 8px;
+            background: #00E5FF;
+            Text {
+                text: root.badge;
+                color: #141519;
+                font-size: 10px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -61,116 +151,609 @@ export component MainWindow inherits Window {
     preferred-height: 780px;
     background: #141519;
 
-    in-out property <string> update-status: "Checking for updates…";
     in-out property <string> update-link: "";
-    in-out property <bool> update-check-complete: false;
     in-out property <bool> show-app: false;
-    in-out property <string> email: "";
-    in-out property <string> password: "";
-    in-out property <string> auth-status: "";
+    in-out property <bool> show-auth: false;
+    in-out property <bool> show-terms: false;
+    in-out property <bool> supabase-configured: false;
+    in-out property <string> auth-mode: "SIGN_UP";
+    in-out property <string> auth-email: "";
+    in-out property <string> auth-password: "";
+    in-out property <string> auth-display-name: "";
+    in-out property <string> auth-country: "South Africa";
+    in-out property <string> auth-kasi: "";
+    in-out property <string> auth-date-of-birth: "";
+    in-out property <string> auth-confirmation-code: "";
+    in-out property <bool> auth-accepted-terms: false;
+    in-out property <bool> auth-show-password: false;
+    in-out property <bool> auth-loading: false;
+    in-out property <bool> auth-resending: false;
+    in-out property <bool> requires-email-confirmation: false;
+    in-out property <string> auth-error: "";
+    in-out property <string> auth-info: "";
     in-out property <string> viewer-name: "";
+    in-out property <string> viewer-avatar-url: "";
+    in-out property <image> viewer-avatar-image;
+    in-out property <bool> viewer-has-avatar: false;
     in-out property <bool> signed-in: false;
+    in-out property <string> viewer-id: "";
+    in-out property <string> viewer-handle: "";
+    in-out property <string> viewer-bio: "";
+    in-out property <string> viewer-kasi: "";
+    in-out property <string> viewer-country: "";
+    in-out property <int> viewer-followers-count: 0;
+    in-out property <int> viewer-following-count: 0;
+    in-out property <int> viewer-posts-count: 0;
+    in-out property <string> unread-messages-label: "";
+    in-out property <string> active-tab: "HOME";
+    in-out property <string> search-query: "";
+    in-out property <string> selected-tag-filter: "";
     in-out property <[FeedPost]> feed-posts: [];
+    in-out property <[FeedPost]> visible-feed-posts: [];
     in-out property <[SuggestedProfile]> suggested-profiles: [];
+    in-out property <[CommunityProfile]> profiles: [];
+    in-out property <[CommunityProfile]> search-profiles: [];
     in-out property <[TrendingTopic]> trending-topics: [];
     in-out property <string> media-status: "";
-    callback check-again();
-    callback continue-offline();
+    in-out property <bool> show-profile: false;
+    in-out property <string> profile-id: "";
+    in-out property <string> profile-name: "";
+    in-out property <string> profile-avatar-url: "";
+    in-out property <image> profile-avatar-image;
+    in-out property <bool> profile-has-avatar: false;
+    in-out property <string> profile-handle: "";
+    in-out property <string> profile-bio: "";
+    in-out property <string> profile-location: "";
+    in-out property <string> profile-counts: "";
+    in-out property <bool> show-post-composer: false;
+    in-out property <string> post-content: "";
+    in-out property <string> post-error: "";
+    in-out property <bool> post-publishing: false;
+    in-out property <bool> show-messages: false;
+    in-out property <bool> show-comments: false;
+    in-out property <string> comments-post-id: "";
+    in-out property <string> comments-post-author: "";
+    in-out property <image> comments-post-author-avatar-image;
+    in-out property <bool> comments-post-author-has-avatar: false;
+    in-out property <bool> comments-loading: false;
+    in-out property <bool> comments-sending: false;
+    in-out property <string> comments-error: "";
+    in-out property <string> comments-draft: "";
+    in-out property <[PostComment]> post-comments: [];
+    in-out property <bool> message-loading: false;
+    in-out property <string> message-error: "";
+    in-out property <[MessageConversation]> message-conversations: [];
+    in-out property <[ConversationMessage]> conversation-messages: [];
+    in-out property <string> selected-message-peer-id: "";
+    in-out property <string> selected-message-peer-name: "";
+    in-out property <string> selected-message-peer-handle: "";
+    in-out property <string> selected-message-peer-avatar-url: "";
+    in-out property <image> selected-message-peer-avatar-image;
+    in-out property <bool> selected-message-peer-has-avatar: false;
+    in-out property <bool> composing-message: false;
+    in-out property <string> message-recipient-handle: "";
+    in-out property <string> message-draft: "";
+    in-out property <bool> message-sending: false;
+    in-out property <bool> show-about: false;
+    callback open-auth();
+    callback close-auth();
     callback open-release(string);
     callback open-media(string, string);
-    callback sign-in(string, string);
+    callback submit-auth(string, string, string, string, string, string, string, bool);
+    callback verify-auth(string, string);
+    callback resend-auth(string);
+    callback select-tab(string);
+    callback search-changed(string);
+    callback select-tag(string);
+    callback open-profile(string);
+    callback open-messages();
+    callback close-messages();
+    callback refresh-messages();
+    callback open-conversation(string);
+    callback send-message(string, string);
+    callback start-message(string, string);
+    callback publish-post(string);
+    callback toggle-reaction(string, string, bool);
+    callback open-comments(string);
+    callback post-comment(string, string);
+    callback open-about();
+    callback logout();
+    callback play-video(string);
+    callback pause-video(string);
+    callback seek-video(string, int);
 
-    if !root.show-app: VerticalLayout {
-        padding: 18px;
-        spacing: 14px;
+    changed search-query => { root.search-changed(root.search-query); }
+    changed selected-tag-filter => { root.select-tag(root.selected-tag-filter); }
 
+    if !root.show-app && !root.show-auth: VerticalLayout {
+        alignment: center;
         HorizontalLayout {
-            spacing: 12px;
-            Rectangle {
-                width: 42px;
-                height: 42px;
-                border-radius: 12px;
-                background: #E5A93C;
-                Text {
-                    text: "K";
-                    color: #141519;
-                    font-size: 25px;
-                    font-weight: 900;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
+            alignment: center;
             VerticalLayout {
+                width: root.width < 560px ? root.width - 40px : 480px;
                 alignment: center;
+                spacing: 14px;
                 Text {
                     text: "KasiVibe";
+                    color: #00E5FF;
+                    font-size: 34px;
+                    font-weight: 900;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Sign in to join the conversation";
                     color: #FFFFFF;
                     font-size: 23px;
                     font-weight: 800;
+                    horizontal-alignment: center;
                 }
                 Text {
-                    text: "Community • culture • connection";
+                    text: "Posts, profiles, and interactions are available to signed-in members only.";
                     color: #929AAA;
-                    font-size: 12px;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                if !root.supabase-configured: Text {
+                    text: "Connect your Supabase project to enable KasiVibe accounts.";
+                    color: #FF8A00;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 284px;
+                        height: 50px;
+                        border-radius: 25px;
+                        background: #00E5FF;
+                        Text {
+                            text: "Sign in or create an account";
+                            color: #071519;
+                            font-size: 14px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { root.open-auth(); }
+                        }
+                    }
                 }
             }
-            Rectangle { }
-            Text {
-                text: "NATIVE PREVIEW";
-                color: #00E5FF;
-                font-size: 11px;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
         }
+    }
 
-        Rectangle { height: 1px; background: #292B33; }
-
-        VerticalLayout {
+    if !root.show-app && root.show-auth: VerticalLayout {
+        padding: 16px;
+        alignment: center;
+        HorizontalLayout {
             alignment: center;
-            spacing: 16px;
-            Rectangle { height: 1px; }
             Rectangle {
-                width: 560px;
+                width: root.width < 560px ? root.width - 32px : 520px;
+                height: root.height < 610px
+                    ? root.height - 32px
+                    : root.auth-mode == "SIGN_IN" && !root.requires-email-confirmation && !root.show-terms
+                        ? 380px
+                        : 572px;
                 border-radius: 18px;
                 border-width: 1px;
-                border-color: #292B33;
-                background: #1D1F25;
-                VerticalLayout {
-                    padding: 24px;
-                    spacing: 12px;
+                border-color: #232834;
+                background: #13151B;
+
+            if root.show-terms: VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                HorizontalLayout {
                     Text {
-                        text: "Checking KasiVibe updates";
+                        text: "About KasiVibe";
                         color: #FFFFFF;
-                        font-size: 21px;
-                        font-weight: 700;
+                        font-size: 18px;
+                        font-weight: 800;
                     }
-                    Text {
-                        text: root.update-status;
-                        color: #929AAA;
-                        font-size: 14px;
-                        wrap: word-wrap;
+                    Rectangle { }
+                    Button {
+                        text: "Back";
+                        clicked => { root.show-terms = false; }
                     }
-                    HorizontalLayout {
+                }
+                ScrollView {
+                    VerticalLayout {
                         spacing: 10px;
-                        Button {
-                            text: "Check again";
-                            clicked => { root.check-again(); }
+                        Text {
+                            text: "Terms and Conditions";
+                            color: #FFFFFF;
+                            font-size: 20px;
+                            font-weight: 800;
                         }
-                        Button {
-                            text: "Continue without updating";
-                            enabled: root.update-check-complete;
-                            clicked => { root.continue-offline(); }
+                        Text {
+                            text: "By creating an account or using KasiVibe, you agree to follow these terms.";
+                            color: #929AAA;
+                            wrap: word-wrap;
                         }
-                        if root.update-link != "": Button {
-                            text: "View release";
-                            clicked => { root.open-release(root.update-link); }
+                        Text {
+                            text: "Age requirement";
+                            color: #00E5FF;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "You must be at least 18 years old to create or use a KasiVibe account. You must provide your date of birth during registration. If you are under 18, you may not register or use the app.";
+                            color: #929AAA;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Data use and sale";
+                            color: #00E5FF;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "We collect information such as your date of birth, account and profile details, posts, interactions, and reports. We use it to operate and improve KasiVibe, protect the service and its community against abuse, and investigate or prevent illicit activity. KasiVibe does not sell your personal data to third parties.";
+                            color: #929AAA;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Advertising";
+                            color: #00E5FF;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "KasiVibe advertising is billboard-style. Ads appear in the feed because an advertiser placed them for people to see; they are not selected for you through targeting based on your profile.";
+                            color: #929AAA;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Respect and anti-abuse";
+                            color: #00E5FF;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "We oppose bullying, harassment, and abuse, including conduct based on race, ethnicity, gender, religion or belief, sexual orientation, disability, or other protected or personal characteristics. You must not use KasiVibe to engage in or encourage this conduct.";
+                            color: #929AAA;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Reporting and review";
+                            color: #00E5FF;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "You can report a post or profile from its three-dot menu. Ten distinct users reporting the same post or profile triggers an audit for review. This threshold is a signal for human review, not proof that a rule was broken or an automatic penalty.";
+                            color: #929AAA;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: "Contact: andiledanse@outlook.com";
+                            color: #929AAA;
+                            wrap: word-wrap;
                         }
                     }
                 }
             }
-            Rectangle { height: 1px; }
+
+            if !root.show-terms: VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    VerticalLayout {
+                        Text {
+                            text: root.auth-mode == "SIGN_UP" ? "Sign Up" : "Sign In";
+                            color: #FFFFFF;
+                            font-size: 20px;
+                            font-weight: 800;
+                        }
+                        Text {
+                            text: root.auth-mode == "SIGN_UP"
+                                ? "Join your community & connect with creators"
+                                : "Welcome back to your kasi";
+                            color: #929AAA;
+                            font-size: 12px;
+                        }
+                    }
+                    Rectangle { }
+                    Button {
+                        text: "×";
+                        clicked => { root.close-auth(); }
+                    }
+                }
+
+                Rectangle {
+                    width: root.width < 560px ? root.width - 72px : 480px;
+                    height: 44px;
+                    border-radius: 10px;
+                    background: #22242B;
+                    HorizontalLayout {
+                        padding: 4px;
+                        spacing: 8px;
+                        Rectangle {
+                            width: root.width < 560px ? (root.width - 88px) / 2 : 232px;
+                            height: 36px;
+                            border-radius: 8px;
+                            background: root.auth-mode == "SIGN_UP" ? #00E5FF : #22242B;
+                            Text {
+                                text: "Sign Up";
+                                color: root.auth-mode == "SIGN_UP" ? #071519 : #929AAA;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                enabled: !root.auth-loading;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.auth-mode = "SIGN_UP";
+                                    root.auth-display-name = "";
+                                    root.auth-email = "";
+                                    root.auth-password = "";
+                                    root.auth-country = "";
+                                    root.auth-kasi = "";
+                                    root.auth-date-of-birth = "";
+                                    root.auth-confirmation-code = "";
+                                    root.auth-accepted-terms = false;
+                                    root.auth-show-password = false;
+                                    root.auth-error = "";
+                                    root.auth-info = "";
+                                    root.requires-email-confirmation = false;
+                                }
+                            }
+                        }
+                        Rectangle {
+                            width: root.width < 560px ? (root.width - 88px) / 2 : 232px;
+                            height: 36px;
+                            border-radius: 8px;
+                            background: root.auth-mode == "SIGN_IN" ? #00E5FF : #22242B;
+                            Text {
+                                text: "Sign In";
+                                color: root.auth-mode == "SIGN_IN" ? #071519 : #929AAA;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                enabled: !root.auth-loading;
+                                width: parent.width;
+                                height: parent.height;
+                                clicked => {
+                                    root.auth-mode = "SIGN_IN";
+                                    root.auth-display-name = "";
+                                    root.auth-email = "";
+                                    root.auth-password = "";
+                                    root.auth-country = "";
+                                    root.auth-kasi = "";
+                                    root.auth-date-of-birth = "";
+                                    root.auth-confirmation-code = "";
+                                    root.auth-accepted-terms = false;
+                                    root.auth-show-password = false;
+                                    root.auth-error = "";
+                                    root.auth-info = "";
+                                    root.requires-email-confirmation = false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.requires-email-confirmation: VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Check your email";
+                        color: #FFFFFF;
+                        font-size: 18px;
+                        font-weight: 800;
+                    }
+                    Text {
+                        text: "Enter the verification code sent to " + root.auth-email + " to confirm your account.";
+                        color: #929AAA;
+                        wrap: word-wrap;
+                    }
+                    LineEdit {
+                        placeholder-text: "Enter verification code";
+                        text <=> root.auth-confirmation-code;
+                    }
+                }
+
+                if !root.requires-email-confirmation: ScrollView {
+                    VerticalLayout {
+                        spacing: 8px;
+
+                        if root.auth-mode == "SIGN_UP": VerticalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "Display Name";
+                                color: #929AAA;
+                                font-size: 12px;
+                                font-weight: 700;
+                            }
+                            LineEdit {
+                                placeholder-text: "Your full name";
+                                text <=> root.auth-display-name;
+                            }
+                            Text {
+                                text: "A handle is optional. You can choose one from your profile after signing up.";
+                                color: #6F7788;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "Date of Birth (18+ only)";
+                                color: #929AAA;
+                                font-size: 12px;
+                                font-weight: 700;
+                            }
+                            LineEdit {
+                                placeholder-text: "YYYY-MM-DD";
+                                text <=> root.auth-date-of-birth;
+                            }
+                            Text {
+                                text: "KasiVibe is only for people aged 18 or older. Your date of birth is stored privately to verify this requirement.";
+                                color: #6F7788;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Button {
+                                    text: root.auth-accepted-terms ? "☑" : "☐";
+                                    enabled: !root.auth-loading;
+                                    clicked => { root.auth-accepted-terms = !root.auth-accepted-terms; }
+                                }
+                                Text {
+                                    text: "I agree to the";
+                                    color: #929AAA;
+                                    vertical-alignment: center;
+                                }
+                                Button {
+                                    text: "Terms and Conditions";
+                                    enabled: !root.auth-loading;
+                                    clicked => {
+                                        root.auth-display-name = "";
+                                        root.auth-email = "";
+                                        root.auth-password = "";
+                                        root.auth-country = "";
+                                        root.auth-kasi = "";
+                                        root.auth-date-of-birth = "";
+                                        root.auth-confirmation-code = "";
+                                        root.auth-accepted-terms = false;
+                                        root.auth-show-password = false;
+                                        root.auth-error = "";
+                                        root.auth-info = "";
+                                        root.show-terms = true;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: "Country";
+                                color: #929AAA;
+                                font-size: 12px;
+                                font-weight: 700;
+                            }
+                            LineEdit {
+                                placeholder-text: "Type to search country";
+                                text <=> root.auth-country;
+                            }
+                            Text {
+                                text: "Township / City (Location)";
+                                color: #929AAA;
+                                font-size: 12px;
+                                font-weight: 700;
+                            }
+                            LineEdit {
+                                placeholder-text: "Enter your township or city";
+                                text <=> root.auth-kasi;
+                            }
+                        }
+
+                        Text {
+                            text: "Email Address";
+                            color: #929AAA;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                        LineEdit {
+                            height: 40px;
+                            placeholder-text: "Enter email address";
+                            text <=> root.auth-email;
+                        }
+                        Text {
+                            text: "Password";
+                            color: #929AAA;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                        HorizontalLayout {
+                            LineEdit {
+                                height: 40px;
+                                placeholder-text: "Enter secure password";
+                                input-type: root.auth-show-password ? InputType.text : InputType.password;
+                                text <=> root.auth-password;
+                            }
+                            Button {
+                                height: 40px;
+                                text: root.auth-show-password ? "Hide" : "Show";
+                                enabled: !root.auth-loading;
+                                clicked => { root.auth-show-password = !root.auth-show-password; }
+                            }
+                        }
+                        if root.auth-mode == "SIGN_UP": Text {
+                            text: "Password must be at least 8 characters long.";
+                            color: #929AAA;
+                            font-size: 11px;
+                        }
+                        if root.auth-mode == "SIGN_UP": Text {
+                            text: "Secure Account Encryption\nYour password is encrypted with one-way salted hashing. Your credentials and data remain private and secured.";
+                            color: #929AAA;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                if root.auth-error != "": Text {
+                    text: root.auth-error;
+                    color: #FF4757;
+                    wrap: word-wrap;
+                }
+                if root.auth-info != "": Text {
+                    text: root.auth-info;
+                    color: #00E5FF;
+                    wrap: word-wrap;
+                }
+
+                if root.requires-email-confirmation: HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: root.auth-loading ? "Verifying..." : "Verify code";
+                        enabled: !root.auth-loading && !root.auth-resending;
+                        clicked => { root.verify-auth(root.auth-email, root.auth-confirmation-code); }
+                    }
+                    Button {
+                        text: root.auth-resending ? "Resending..." : "Didn’t get a code? Resend";
+                        enabled: !root.auth-loading && !root.auth-resending;
+                        clicked => { root.resend-auth(root.auth-email); }
+                    }
+                }
+
+                if !root.requires-email-confirmation: Rectangle {
+                    width: root.width < 560px ? root.width - 72px : 480px;
+                    height: 40px;
+                    border-radius: 8px;
+                    background: #00E5FF;
+                    Text {
+                        text: root.auth-loading
+                            ? "Processing..."
+                            : root.auth-mode == "SIGN_UP" ? "Sign Up" : "Sign In";
+                        color: #071519;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        enabled: !root.auth-loading;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.submit-auth(
+                                root.auth-mode,
+                                root.auth-email,
+                                root.auth-password,
+                                root.auth-display-name,
+                                root.auth-country,
+                                root.auth-kasi,
+                                root.auth-date-of-birth,
+                                root.auth-accepted-terms
+                            );
+                        }
+                    }
+                }
+            }
         }
+    }
     }
 
     if root.show-app: HorizontalLayout {
@@ -209,13 +792,40 @@ export component MainWindow inherits Window {
                 }
 
                 Rectangle { height: 4px; }
-                NavItem { icon: "⌂"; label: "Home"; active: true; }
-                NavItem { icon: "♨"; label: "Trending"; }
-                NavItem { icon: "◎"; label: "Explore"; }
-                NavItem { icon: "▥"; label: "Admin dashboard"; }
-                NavItem { icon: "✉"; label: "Mail"; }
-                NavItem { icon: "♙"; label: "Profile"; }
-                NavItem { icon: "ⓘ"; label: "About"; }
+                NavItem {
+                    icon: "⌂";
+                    label: "Home";
+                    active: root.active-tab == "HOME";
+                    clicked => { root.select-tab("HOME"); }
+                }
+                NavItem {
+                    icon: "♨";
+                    label: "Trending";
+                    active: root.active-tab == "TRENDING";
+                    clicked => { root.select-tab("TRENDING"); }
+                }
+                NavItem {
+                    icon: "◎";
+                    label: "Explore";
+                    active: root.active-tab == "EXPLORE";
+                    clicked => { root.select-tab("EXPLORE"); }
+                }
+                NavItem {
+                    icon: "✉";
+                    label: "Mail";
+                    badge: root.unread-messages-label;
+                    clicked => { root.open-messages(); }
+                }
+                NavItem {
+                    icon: "♙";
+                    label: "Profile";
+                    clicked => { root.open-profile(root.viewer-id); }
+                }
+                NavItem {
+                    icon: "ⓘ";
+                    label: "About";
+                    clicked => { root.open-about(); }
+                }
 
                 Rectangle { }
 
@@ -235,6 +845,15 @@ export component MainWindow inherits Window {
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
+                    TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.post-error = "";
+                            root.post-content = "";
+                            root.show-post-composer = true;
+                        }
+                    }
                 }
                 Rectangle { height: 6px; }
                 Rectangle {
@@ -251,7 +870,13 @@ export component MainWindow inherits Window {
                             border-width: 2px;
                             border-color: #00E5FF;
                             background: #10272C;
-                            Text {
+                            if root.viewer-has-avatar: Image {
+                                source: root.viewer-avatar-image;
+                                image-fit: cover;
+                                width: parent.width;
+                                height: parent.height;
+                            }
+                            if !root.viewer-has-avatar: Text {
                                 text: root.signed-in ? "●" : "?";
                                 color: #00E5FF;
                                 horizontal-alignment: center;
@@ -275,6 +900,24 @@ export component MainWindow inherits Window {
                                 overflow: elide;
                             }
                         }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        
                         Text {
                             text: "›";
                             color: #929AAA;
@@ -282,6 +925,15 @@ export component MainWindow inherits Window {
                             vertical-alignment: center;
                         }
                     }
+                    TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.open-profile(root.viewer-id); }
+                    }
+                }
+                Button {
+                    text: "Log out";
+                    clicked => { root.logout(); }
                 }
             }
         }
@@ -292,86 +944,158 @@ export component MainWindow inherits Window {
             spacing: 10px;
 
             HorizontalLayout {
-                height: 82px;
+                height: 48px;
                 alignment: end;
                 padding-right: 4px;
                 spacing: 10px;
                 Rectangle { }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 4px;
-                    Rectangle {
-                        width: 200px;
-                        height: 36px;
-                        border-radius: 10px;
-                        background: #E5A93C;
-                        TouchArea {
-                            clicked => { root.check-again(); }
-                        }
-                        Text {
-                            text: "↧  Check for updates";
-                            color: #111111;
-                            font-size: 13px;
-                            font-weight: 800;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                    }
+                if root.update-link != "": Rectangle {
+                    width: 112px;
+                    height: 36px;
+                    border-radius: 10px;
+                    background: #E5A93C;
                     Text {
-                        text: root.update-status;
-                        color: #929AAA;
-                        font-size: 11px;
-                        horizontal-alignment: right;
-                        overflow: elide;
+                        text: "Update";
+                        color: #111111;
+                        font-size: 13px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
                     }
-                    Text {
-                        text: root.media-status;
-                        color: #E5A93C;
-                        font-size: 10px;
-                        horizontal-alignment: right;
-                        overflow: elide;
+                    TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { root.open-release(root.update-link); }
                     }
+                }
+                if root.media-status != "": Text {
+                    text: root.media-status;
+                    color: #E5A93C;
+                    font-size: 10px;
+                    horizontal-alignment: right;
+                    overflow: elide;
                 }
             }
 
-            if !root.signed-in: Rectangle {
-                border-radius: 16px;
-                border-width: 1px;
-                border-color: #292B33;
-                background: #1D1F25;
+            if root.width < 1100px: HorizontalLayout {
+                spacing: 4px;
+                Button {
+                    text: "⌂";
+                    width: 42px;
+                    height: 40px;
+                    clicked => { root.select-tab("HOME"); }
+                }
+                Button {
+                    text: "♨";
+                    width: 42px;
+                    height: 40px;
+                    clicked => { root.select-tab("TRENDING"); }
+                }
+                Button {
+                    text: "◎";
+                    width: 42px;
+                    height: 40px;
+                    clicked => { root.select-tab("EXPLORE"); }
+                }
+                Button {
+                    text: root.unread-messages-label != ""
+                        ? "✉ " + root.unread-messages-label
+                        : "✉";
+                    width: 42px;
+                    height: 40px;
+                    clicked => { root.open-messages(); }
+                }
+                Button {
+                    text: "♙";
+                    width: 42px;
+                    height: 40px;
+                    clicked => { root.open-profile(root.viewer-id); }
+                }
+                Button {
+                    text: "⊕";
+                    width: 42px;
+                    height: 40px;
+                    clicked => {
+                        root.post-error = "";
+                        root.post-content = "";
+                        root.show-post-composer = true;
+                    }
+                }
+                Button {
+                    text: "ⓘ";
+                    width: 42px;
+                    height: 40px;
+                    clicked => { root.open-about(); }
+                }
+                Button {
+                    text: "⏻";
+                    width: 42px;
+                    height: 40px;
+                    clicked => { root.logout(); }
+                }
+            }
+
+            LineEdit {
+                placeholder-text: "Search posts, creators, or hashtags";
+                text <=> root.search-query;
+            }
+            if root.selected-tag-filter != "" || root.search-query != "": HorizontalLayout {
+                Text {
+                    text: (root.selected-tag-filter != "" ? ("Tag: #" + root.selected-tag-filter) : "")
+                        + (root.selected-tag-filter != "" && root.search-query != "" ? "  •  " : "")
+                        + (root.search-query != "" ? ("Search: " + root.search-query) : "");
+                    color: #929AAA;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle { }
+                Button {
+                    text: "Clear";
+                    clicked => {
+                        root.search-query = "";
+                        root.selected-tag-filter = "";
+                    }
+                }
+            }
+            if root.search-profiles.length > 0: ScrollView {
+                height: 180px;
                 VerticalLayout {
-                    padding: 22px;
-                    spacing: 12px;
-                    Text {
-                        text: "Sign in to KasiVibe";
-                        color: #FFFFFF;
-                        font-size: 23px;
-                        font-weight: 700;
-                    }
-                    Text {
-                        text: "Use your existing KasiVibe account. Your credentials are sent only to the configured Supabase Auth endpoint.";
-                        color: #929AAA;
-                        font-size: 14px;
-                        wrap: word-wrap;
-                    }
-                    LineEdit {
-                        placeholder-text: "Email address";
-                        text <=> root.email;
-                    }
-                    LineEdit {
-                        placeholder-text: "Password";
-                        input-type: InputType.password;
-                        text <=> root.password;
-                    }
-                    Button {
-                        text: "Sign In";
-                        clicked => { root.sign-in(root.email, root.password); }
-                    }
-                    Text {
-                        text: root.auth-status;
-                        color: #929AAA;
-                        font-size: 13px;
-                        wrap: word-wrap;
+                    for profile in root.search-profiles: Rectangle {
+                        height: 48px;
+                        background: #1D1F25;
+                        HorizontalLayout {
+                            padding: 8px;
+                            spacing: 8px;
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 15px;
+                                background: #10272C;
+                                if profile.has-avatar: Image {
+                                    source: profile.avatar-image;
+                                    image-fit: cover;
+                                    width: parent.width;
+                                    height: parent.height;
+                                }
+                                if !profile.has-avatar: Text {
+                                    text: "●";
+                                    color: #00E5FF;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                text: profile.name + (profile.handle != "" ? "  @" + profile.handle : "");
+                                color: #FFFFFF;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { root.open-profile(profile.id); }
+                        }
                     }
                 }
             }
@@ -379,7 +1103,7 @@ export component MainWindow inherits Window {
             if root.signed-in: ScrollView {
                 VerticalLayout {
                     spacing: 16px;
-                    for post in root.feed-posts: Rectangle {
+                    for post in root.visible-feed-posts: Rectangle {
                         border-radius: 16px;
                         border-width: 1px;
                         border-color: #292B33;
@@ -398,35 +1122,45 @@ export component MainWindow inherits Window {
                                     border-width: 2px;
                                     border-color: #00E5FF;
                                     background: #10272C;
-                                    Text {
+                                    if post.has-author-avatar: Image {
+                                        source: post.author-avatar-image;
+                                        image-fit: cover;
+                                        width: parent.width;
+                                        height: parent.height;
+                                    }
+                                    if !post.has-author-avatar: Text {
                                         text: "●";
                                         color: #00E5FF;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
                                 }
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 3px;
-                                    Text {
-                                        text: post.handle != "" ? ("@" + post.handle) : post.author;
-                                        color: #FFFFFF;
-                                        font-size: 14px;
-                                        font-weight: 700;
+                                Rectangle {
+                                    width: 220px;
+                                    height: 46px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 3px;
+                                        Text {
+                                            text: post.handle != "" ? ("@" + post.handle) : post.author;
+                                            color: #FFFFFF;
+                                            font-size: 14px;
+                                            font-weight: 700;
+                                        }
+                                        Text {
+                                            text: post.author-location != "" ? ("◆  " + post.author-location) : "";
+                                            color: #E5A93C;
+                                            font-size: 10px;
+                                        }
                                     }
-                                    Text {
-                                        text: "◆  KasiVibe community";
-                                        color: #E5A93C;
-                                        font-size: 10px;
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        clicked => { root.open-profile(post.author-id); }
                                     }
                                 }
                                 Rectangle { }
-                                Text {
-                                    text: "•••";
-                                    color: #929AAA;
-                                    font-size: 15px;
-                                    vertical-alignment: center;
-                                }
+                                Rectangle { width: 24px; }
                             }
 
                             if post.content != "": Text {
@@ -442,30 +1176,38 @@ export component MainWindow inherits Window {
                                 background: #10191D;
                                 border-width: 1px;
                                 border-color: #26363B;
+                                clip: true;
                                 if post.has-preview: Image {
                                     source: post.media-image;
                                     image-fit: cover;
                                     width: parent.width;
                                     height: parent.height;
                                 }
-                                TouchArea {
+                                if post.media-type == "image": TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
                                     clicked => { root.open-media(post.media-url, post.media-type); }
                                 }
-                                if !post.has-preview: VerticalLayout {
+                                if post.media-type == "video" && !post.has-preview: Text {
+                                    x: 14px;
+                                    y: 14px;
+                                    text: post.media-label;
+                                    color: #929AAA;
+                                    font-size: 12px;
+                                }
+                                if !post.has-preview && post.media-type == "image": VerticalLayout {
                                     padding: 16px;
                                     alignment: center;
                                     spacing: 8px;
                                     Text {
-                                        text: post.media-type == "video" ? "▶" : "▧";
+                                        text: "▧";
                                         color: #00E5FF;
                                         font-size: 42px;
                                         font-weight: 700;
                                         horizontal-alignment: center;
                                     }
                                     Text {
-                                        text: post.media-type == "video"
-                                            ? "Tap to play video"
-                                            : "Tap to view image";
+                                        text: "Tap to view image";
                                         color: #FFFFFF;
                                         font-size: 14px;
                                         font-weight: 700;
@@ -478,29 +1220,249 @@ export component MainWindow inherits Window {
                                         horizontal-alignment: center;
                                     }
                                 }
+                                if post.media-type == "video": HorizontalLayout {
+                                    x: 12px;
+                                    y: parent.height - 46px;
+                                    width: parent.width - 24px;
+                                    height: 34px;
+                                    spacing: 8px;
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 56px;
+                                        height: 34px;
+                                        border-radius: 17px;
+                                        background: #000000B0;
+                                        Text {
+                                            text: "-10s";
+                                            color: #FFFFFF;
+                                            font-size: 13px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            width: parent.width;
+                                            height: parent.height;
+                                        }
+                                        TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            clicked => { root.seek-video(post.id, -10); }
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 48px;
+                                        height: 34px;
+                                        border-radius: 17px;
+                                        background: #000000B0;
+                                        Text {
+                                            text: post.is-playing ? "Ⅱ" : "▶";
+                                            color: #00E5FF;
+                                            font-size: 18px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            width: parent.width;
+                                            height: parent.height;
+                                        }
+                                        TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            clicked => {
+                                                if post.is-playing {
+                                                    root.pause-video(post.id);
+                                                } else {
+                                                    root.play-video(post.id);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: 56px;
+                                        height: 34px;
+                                        border-radius: 17px;
+                                        background: #000000B0;
+                                        Text {
+                                            text: "+10s";
+                                            color: #FFFFFF;
+                                            font-size: 13px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                            width: parent.width;
+                                            height: parent.height;
+                                        }
+                                        TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            clicked => { root.seek-video(post.id, 10); }
+                                        }
+                                    }
+                                }
+                                if post.media-type == "video" && !post.is-playing: Rectangle {
+                                    x: (parent.width - 56px) / 2;
+                                    y: (parent.height - 56px) / 2;
+                                    width: 56px;
+                                    height: 56px;
+                                    border-radius: 28px;
+                                    background: #00000080;
+                                    Text {
+                                        text: "▶";
+                                        color: #00E5FF;
+                                        font-size: 32px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                        width: parent.width;
+                                        height: parent.height;
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        clicked => { root.play-video(post.id); }
+                                    }
+                                }
                             }
 
                             HorizontalLayout {
-                                height: 24px;
+                                height: 26px;
                                 spacing: 14px;
-                                Text {
-                                    text: "◉  " + post.counts;
-                                    color: #929AAA;
-                                    font-size: 11px;
-                                    vertical-alignment: center;
-                                    overflow: elide;
+                                Rectangle {
+                                    height: 26px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Path {
+                                                width: 16px;
+                                                height: 16px;
+                                                viewbox-width: 24;
+                                                viewbox-height: 24;
+                                                fill: #929AAA;
+                                                commands: "M 13 2 L 4 14 L 11 14 L 10 22 L 20 10 L 13 10 Z";
+                                            }
+                                        }
+                                        Text {
+                                            text: post.sharp-count;
+                                            color: #929AAA;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
                                 }
-                                Rectangle { }
-                                Text {
-                                    text: "KasiVibe";
-                                    color: #929AAA;
-                                    font-size: 11px;
-                                    vertical-alignment: center;
+                                Rectangle {
+                                    height: 26px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Path {
+                                                width: 16px;
+                                                height: 16px;
+                                                viewbox-width: 24;
+                                                viewbox-height: 24;
+                                                fill: post.has-boza ? #E5A93C : #D7D9DF;
+                                                commands: "M 12 2 C 12 2 18 7.5 18 13.5 C 18 17.5 15.3 20.5 12 21.5 C 8.7 20.5 6 17.5 6 13.5 C 6 10.5 7.5 8 9 6.5 C 9 8.5 10 9.5 10.5 9.5 C 10.2 6.8 11.2 4 12 2 Z";
+                                            }
+                                        }
+                                        Text {
+                                            text: post.boza-count;
+                                            color: post.has-boza ? #E5A93C : #929AAA;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        clicked => {
+                                            root.toggle-reaction(post.id, "boza", !post.has-boza);
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 26px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Path {
+                                                width: 16px;
+                                                height: 16px;
+                                                viewbox-width: 24;
+                                                viewbox-height: 24;
+                                                fill: post.has-heart ? #E5A93C : #FFFFFF;
+                                                commands: "M 12 21.35 L 10.55 20.03 C 5.4 15.36 2 12.28 2 8.5 C 2 5.42 4.42 3 7.5 3 C 9.24 3 10.91 3.81 12 5.09 C 13.09 3.81 14.76 3 16.5 3 C 19.58 3 22 5.42 22 8.5 C 22 12.28 18.6 15.36 13.45 20.04 L 12 21.35 Z";
+                                            }
+                                        }
+                                        Text {
+                                            text: post.heart-count;
+                                            color: post.has-heart ? #E5A93C : #929AAA;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        clicked => {
+                                            root.toggle-reaction(post.id, "heart", !post.has-heart);
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 26px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Path {
+                                                width: 16px;
+                                                height: 16px;
+                                                viewbox-width: 24;
+                                                viewbox-height: 24;
+                                                fill: (root.show-comments && root.comments-post-id == post.id) ? #E5A93C : #FFFFFF;
+                                                commands: "M 20 2 H 4 C 2.9 2 2 2.9 2 4 V 16 C 2 17.1 2.9 18 4 18 H 18 L 22 22 V 4 C 22 2.9 21.1 2 20 2 Z";
+                                            }
+                                        }
+                                        Text {
+                                            text: post.comments-count;
+                                            color: (root.show-comments && root.comments-post-id == post.id) ? #E5A93C : #929AAA;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        clicked => { root.open-comments(post.id); }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 26px;
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Path {
+                                                width: 16px;
+                                                height: 16px;
+                                                viewbox-width: 24;
+                                                viewbox-height: 24;
+                                                fill: #929AAA;
+                                                commands: "M 12 5 C 6.5 5 2 9.5 1 12 C 2 14.5 6.5 19 12 19 C 17.5 19 22 14.5 23 12 C 22 9.5 17.5 5 12 5 Z M 12 16 C 9.8 16 8 14.2 8 12 C 8 9.8 9.8 8 12 8 C 14.2 8 16 9.8 16 12 C 16 14.2 14.2 16 12 16 Z";
+                                            }
+                                        }
+                                        Text {
+                                            text: post.views-count;
+                                            color: #929AAA;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    if root.feed-posts.length == 0: Rectangle {
+                    if root.visible-feed-posts.length == 0: Rectangle {
                         border-radius: 16px;
                         border-width: 1px;
                         border-color: #292B33;
@@ -515,7 +1477,9 @@ export component MainWindow inherits Window {
                                 font-weight: 700;
                             }
                             Text {
-                                text: root.auth-status;
+                                text: root.feed-posts.length == 0
+                                    ? "No posts in your feed yet."
+                                    : "No posts match your filters.";
                                 color: #929AAA;
                                 font-size: 13px;
                                 wrap: word-wrap;
@@ -537,28 +1501,6 @@ export component MainWindow inherits Window {
             padding-right: 74px;
             padding-top: 16px;
             spacing: 18px;
-
-            Rectangle {
-                height: 42px;
-                border-radius: 22px;
-                border-width: 1px;
-                border-color: #292B33;
-                background: #1D1F25;
-                HorizontalLayout {
-                    padding-left: 12px;
-                    padding-right: 12px;
-                    spacing: 8px;
-                    Text {
-                        text: "⌕";
-                        color: #929AAA;
-                        font-size: 19px;
-                        vertical-alignment: center;
-                    }
-                    LineEdit {
-                        placeholder-text: "Search posts, creators, or hashtags";
-                    }
-                }
-            }
 
             Rectangle {
                 height: 280px;
@@ -586,40 +1528,53 @@ export component MainWindow inherits Window {
                     ScrollView {
                         VerticalLayout {
                             spacing: 10px;
-                            for profile in root.suggested-profiles: HorizontalLayout {
+                            for profile in root.suggested-profiles: Rectangle {
                                 height: 42px;
-                                spacing: 9px;
-                                Rectangle {
-                                    width: 38px;
-                                    height: 38px;
-                                    border-radius: 19px;
-                                    border-width: 1px;
-                                    border-color: #00E5FF;
-                                    background: #141519;
-                                    Text {
-                                        text: profile.initial;
-                                        color: #00E5FF;
-                                        font-size: 13px;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
+                                HorizontalLayout {
+                                    spacing: 9px;
+                                    Rectangle {
+                                        width: 38px;
+                                        height: 38px;
+                                        border-radius: 19px;
+                                        border-width: 1px;
+                                        border-color: #00E5FF;
+                                        background: #141519;
+                                        if profile.has-avatar: Image {
+                                            source: profile.avatar-image;
+                                            image-fit: cover;
+                                            width: parent.width;
+                                            height: parent.height;
+                                        }
+                                        if !profile.has-avatar: Text {
+                                            text: profile.initial;
+                                            color: #00E5FF;
+                                            font-size: 13px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text {
+                                            text: profile.name;
+                                            color: #F4F4F5;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: profile.handle != "" ? ("@" + profile.handle) : "KasiVibe member";
+                                            color: #929AAA;
+                                            font-size: 10px;
+                                            overflow: elide;
+                                        }
                                     }
                                 }
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 2px;
-                                    Text {
-                                        text: profile.name;
-                                        color: #F4F4F5;
-                                        font-size: 12px;
-                                        font-weight: 700;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: profile.handle != "" ? ("@" + profile.handle) : "KasiVibe member";
-                                        color: #929AAA;
-                                        font-size: 10px;
-                                        overflow: elide;
-                                    }
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { root.open-profile(profile.id); }
                                 }
                             }
                             if root.suggested-profiles.length == 0: Text {
@@ -696,6 +1651,11 @@ export component MainWindow inherits Window {
                                         vertical-alignment: center;
                                     }
                                 }
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { root.selected-tag-filter = topic.tag; }
+                                }
                             }
                             if root.trending-topics.length == 0: Text {
                                 text: "Trending topics will appear as the community posts.";
@@ -725,4 +1685,617 @@ export component MainWindow inherits Window {
             }
         }
     }
+
+    if root.show-profile: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #000000B8;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.width < 560px ? root.width - 32px : 480px;
+                height: 360px;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #191B21;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        Text {
+                            text: "Profile";
+                            color: #FFFFFF;
+                            font-size: 20px;
+                            font-weight: 800;
+                        }
+                        Rectangle { }
+                        Button {
+                            text: "Close";
+                            clicked => { root.show-profile = false; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Rectangle {
+                            width: 56px;
+                            height: 56px;
+                            border-radius: 28px;
+                            background: #10272C;
+                            if root.profile-has-avatar: Image {
+                                source: root.profile-avatar-image;
+                                image-fit: cover;
+                                width: parent.width;
+                                height: parent.height;
+                            }
+                            if !root.profile-has-avatar: Text {
+                                text: "●";
+                                color: #00E5FF;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            text: root.profile-name;
+                            color: #FFFFFF;
+                            font-size: 22px;
+                            font-weight: 800;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: root.profile-handle != "" ? ("@" + root.profile-handle) : "KasiVibe member";
+                        color: #00E5FF;
+                    }
+                    Text {
+                        text: root.profile-location;
+                        color: #E5A93C;
+                    }
+                    Text {
+                        text: root.profile-counts;
+                        color: #929AAA;
+                    }
+                    ScrollView {
+                        Text {
+                            text: root.profile-bio != "" ? root.profile-bio : "No bio yet.";
+                            color: #D7D9DF;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.profile-id != root.viewer-id: Button {
+                        text: "Message";
+                        clicked => {
+                            root.show-profile = false;
+                            root.show-messages = true;
+                            root.selected-message-peer-id = root.profile-id;
+                            root.open-conversation(root.profile-id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.show-post-composer: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #000000B8;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.width < 560px ? root.width - 32px : 560px;
+                height: 380px;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #191B21;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        Text {
+                            text: "Create a post";
+                            color: #FFFFFF;
+                            font-size: 20px;
+                            font-weight: 800;
+                        }
+                        Rectangle { }
+                        Button {
+                            text: "Close";
+                            enabled: !root.post-publishing;
+                            clicked => { root.show-post-composer = false; }
+                        }
+                    }
+                    Text {
+                        text: "Share a text post with the KasiVibe community.";
+                        color: #929AAA;
+                        wrap: word-wrap;
+                    }
+                    TextEdit {
+                        height: 180px;
+                        placeholder-text: "What would you like to share?";
+                        text <=> root.post-content;
+                    }
+                    if root.post-error != "": Text {
+                        text: root.post-error;
+                        color: #FF4757;
+                        wrap: word-wrap;
+                    }
+                    Button {
+                        text: root.post-publishing ? "Publishing..." : "Publish post";
+                        enabled: !root.post-publishing;
+                        clicked => { root.publish-post(root.post-content); }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.show-messages: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #000000B8;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.width < 560px ? root.width - 24px : 620px;
+                height: root.height - 40px;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #191B21;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        if root.selected-message-peer-id != "": Rectangle {
+                            width: 40px;
+                            height: 40px;
+                            border-radius: 20px;
+                            background: #10272C;
+                            if root.selected-message-peer-has-avatar: Image {
+                                source: root.selected-message-peer-avatar-image;
+                                image-fit: cover;
+                                width: parent.width;
+                                height: parent.height;
+                            }
+                            if !root.selected-message-peer-has-avatar: Text {
+                                text: "●";
+                                color: #00E5FF;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        VerticalLayout {
+                            Text {
+                                text: root.selected-message-peer-id != ""
+                                    ? root.selected-message-peer-name
+                                    : root.composing-message ? "New message" : "✉ Mail";
+                                color: #FFFFFF;
+                                font-size: 20px;
+                                font-weight: 800;
+                            }
+                            if root.selected-message-peer-handle != "": Text {
+                                text: "@" + root.selected-message-peer-handle;
+                                color: #00E5FF;
+                            }
+                        }
+                        Rectangle { }
+                        if root.selected-message-peer-id != "" || root.composing-message: Button {
+                            text: "Back";
+                            clicked => {
+                                root.selected-message-peer-id = "";
+                                root.selected-message-peer-name = "";
+                                root.selected-message-peer-handle = "";
+                                root.selected-message-peer-avatar-url = "";
+                                root.selected-message-peer-has-avatar = false;
+                                root.composing-message = false;
+                                root.message-draft = "";
+                                root.refresh-messages();
+                            }
+                        }
+                        if root.selected-message-peer-id == "" && !root.composing-message: Button {
+                            text: "New";
+                            clicked => {
+                                root.message-error = "";
+                                root.composing-message = true;
+                            }
+                        }
+                        Button {
+                            text: "×";
+                            clicked => {
+                                root.show-messages = false;
+                                root.close-messages();
+                            }
+                        }
+                    }
+                    if root.message-error != "": Text {
+                        text: root.message-error;
+                        color: #FF4757;
+                        wrap: word-wrap;
+                    }
+                    if root.selected-message-peer-id != "": ScrollView {
+                        VerticalLayout {
+                            spacing: 8px;
+                            for message in root.conversation-messages: Rectangle {
+                                border-radius: 10px;
+                                background: message.sender-id == root.viewer-id ? #123238 : #242630;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Rectangle {
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: 12px;
+                                            background: #10272C;
+                                            if message.has-sender-avatar: Image {
+                                                source: message.sender-avatar-image;
+                                                image-fit: cover;
+                                                width: parent.width;
+                                                height: parent.height;
+                                            }
+                                            if !message.has-sender-avatar: Text {
+                                                text: "●";
+                                                color: #00E5FF;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Text {
+                                            text: message.sender-name;
+                                            color: #00E5FF;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    Text {
+                                        text: message.content;
+                                        color: #FFFFFF;
+                                        wrap: word-wrap;
+                                    }
+                                    Text {
+                                        text: message.time;
+                                        color: #929AAA;
+                                        font-size: 10px;
+                                    }
+                                }
+                            }
+                            if root.conversation-messages.length == 0: Text {
+                                text: root.message-loading ? "Loading conversation..." : "Start the conversation.";
+                                color: #929AAA;
+                            }
+                        }
+                    }
+                    if root.selected-message-peer-id == "" && !root.composing-message: VerticalLayout {
+                        HorizontalLayout {
+                            Text {
+                                text: root.message-loading ? "Loading messages..." : "";
+                                color: #929AAA;
+                                vertical-alignment: center;
+                            }
+                        }
+                        ScrollView {
+                            VerticalLayout {
+                                spacing: 6px;
+                                for conversation in root.message-conversations: Rectangle {
+                                    height: 68px;
+                                    border-radius: 10px;
+                                    background: conversation.unread-count > 0 ? #202C31 : #22242B;
+                                    VerticalLayout {
+                                        padding: 9px;
+                                        spacing: 3px;
+                                        HorizontalLayout {
+                                            Rectangle {
+                                                width: 30px;
+                                                height: 30px;
+                                                border-radius: 15px;
+                                                background: #10272C;
+                                                if conversation.has-avatar: Image {
+                                                    source: conversation.avatar-image;
+                                                    image-fit: cover;
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                }
+                                                if !conversation.has-avatar: Text {
+                                                    text: "●";
+                                                    color: #00E5FF;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                            Text {
+                                                text: conversation.name
+                                                    + (conversation.handle != "" ? "  @" + conversation.handle : "");
+                                                color: #FFFFFF;
+                                                font-weight: 700;
+                                            }
+                                            Rectangle { }
+                                            Text {
+                                                text: conversation.time;
+                                                color: #929AAA;
+                                                font-size: 10px;
+                                            }
+                                        }
+                                        Text {
+                                            text: conversation.content
+                                                + (conversation.unread-count > 0
+                                                    ? "  (" + conversation.unread-count + " unread)"
+                                                    : "");
+                                            color: #929AAA;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    TouchArea {
+                                        clicked => {
+                                            root.selected-message-peer-id = conversation.peer-id;
+                                            root.selected-message-peer-name = conversation.name;
+                                            root.selected-message-peer-handle = conversation.handle;
+                                            root.selected-message-peer-avatar-url = conversation.avatar-url;
+                                            root.selected-message-peer-avatar-image = conversation.avatar-image;
+                                            root.selected-message-peer-has-avatar = conversation.has-avatar;
+                                            root.open-conversation(conversation.peer-id);
+                                        }
+                                    }
+                                }
+                                if root.message-conversations.length == 0 && !root.message-loading: Text {
+                                    text: "No messages yet. Choose New to start a conversation.";
+                                    color: #929AAA;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                    if root.composing-message: VerticalLayout {
+                        Text {
+                            text: "Recipient handle";
+                            color: #929AAA;
+                            font-size: 12px;
+                            font-weight: 700;
+                        }
+                        LineEdit {
+                            placeholder-text: "KasiVibe handle";
+                            text <=> root.message-recipient-handle;
+                        }
+                        TextEdit {
+                            height: 100px;
+                            placeholder-text: "Write a message...";
+                            text <=> root.message-draft;
+                        }
+                        Button {
+                            text: root.message-sending ? "Sending..." : "Send message";
+                            enabled: !root.message-sending;
+                            clicked => {
+                                root.start-message(root.message-recipient-handle, root.message-draft);
+                            }
+                        }
+                    }
+                    if root.selected-message-peer-id != "": HorizontalLayout {
+                        TextEdit {
+                            height: 64px;
+                            placeholder-text: "Write a message...";
+                            text <=> root.message-draft;
+                        }
+                        Button {
+                            text: root.message-sending ? "Sending..." : "Send";
+                            enabled: !root.message-sending;
+                            clicked => {
+                                root.send-message(root.selected-message-peer-id, root.message-draft);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.show-comments: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #000000B8;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.width < 560px ? root.width - 24px : 560px;
+                height: root.height - 40px;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #191B21;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            Text {
+                                text: "Comments";
+                                color: #FFFFFF;
+                                font-size: 20px;
+                                font-weight: 800;
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    width: 22px;
+                                    height: 22px;
+                                    border-radius: 11px;
+                                    background: #10272C;
+                                    if root.comments-post-author-has-avatar: Image {
+                                        source: root.comments-post-author-avatar-image;
+                                        image-fit: cover;
+                                        width: parent.width;
+                                        height: parent.height;
+                                    }
+                                    if !root.comments-post-author-has-avatar: Text {
+                                        text: "●";
+                                        color: #00E5FF;
+                                        font-size: 10px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: root.comments-post-author;
+                                    color: #929AAA;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Rectangle { }
+                        Button {
+                            text: "×";
+                            clicked => { root.show-comments = false; }
+                        }
+                    }
+                    if root.comments-error != "": Text {
+                        text: root.comments-error;
+                        color: #FF4757;
+                        wrap: word-wrap;
+                    }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 8px;
+                            for comment in root.post-comments: Rectangle {
+                                border-radius: 10px;
+                                background: #22242B;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Rectangle {
+                                            width: 28px;
+                                            height: 28px;
+                                            border-radius: 14px;
+                                            background: #10272C;
+                                            if comment.has-avatar: Image {
+                                                source: comment.avatar-image;
+                                                image-fit: cover;
+                                                width: parent.width;
+                                                height: parent.height;
+                                            }
+                                            if !comment.has-avatar: Text {
+                                                text: "●";
+                                                color: #00E5FF;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        Text {
+                                            text: comment.author
+                                                + (comment.handle != "" ? "  @" + comment.handle : "");
+                                            color: #00E5FF;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    Text {
+                                        text: comment.content;
+                                        color: #FFFFFF;
+                                        wrap: word-wrap;
+                                    }
+                                    Text {
+                                        text: comment.time;
+                                        color: #929AAA;
+                                        font-size: 10px;
+                                    }
+                                }
+                            }
+                            if root.post-comments.length == 0: Text {
+                                text: root.comments-loading ? "Loading comments..." : "No comments yet.";
+                                color: #929AAA;
+                            }
+                        }
+                    }
+                    TextEdit {
+                        height: 72px;
+                        placeholder-text: "Write a comment...";
+                        text <=> root.comments-draft;
+                    }
+                    Button {
+                        text: root.comments-sending ? "Posting..." : "Post comment";
+                        enabled: !root.comments-sending && !root.comments-loading;
+                        clicked => {
+                            root.post-comment(root.comments-post-id, root.comments-draft);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.show-about: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #000000B8;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.width < 560px ? root.width - 32px : 520px;
+                height: 340px;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: #164C56;
+                background: #191B21;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        Text {
+                            text: "About KasiVibe";
+                            color: #FFFFFF;
+                            font-size: 20px;
+                            font-weight: 800;
+                        }
+                        Rectangle { }
+                        Button {
+                            text: "Close";
+                            clicked => { root.show-about = false; }
+                        }
+                    }
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "Community • culture • connection";
+                                color: #00E5FF;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "KasiVibe brings communities together to share local culture, discover creators, and connect with one another.";
+                                color: #D7D9DF;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "You must be at least 18 years old to use KasiVibe. Harassment, bullying, and abuse are not allowed. KasiVibe does not sell personal data.";
+                                color: #929AAA;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: "Contact: andiledanse@outlook.com";
+                                color: #929AAA;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }
