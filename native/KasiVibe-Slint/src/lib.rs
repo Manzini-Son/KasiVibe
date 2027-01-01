@@ -357,25 +357,33 @@ enum UpdateCheck {
     Failed(String),
 }
 
-fn required_setting(primary: &str, fallback: Option<&str>, label: &str) -> Result<String, String> {
-    std::env::var(primary)
+fn normalize_setting(value: String) -> Option<String> {
+    let trimmed = value
+        .trim()
+        .trim_matches(|character| character == '"' || character == '\'')
+        .trim()
+        .to_string();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    }
+}
+
+fn read_setting(name: &str) -> Option<String> {
+    std::env::var(name)
         .ok()
-        .or_else(|| bundled_public_setting(primary).map(str::to_owned))
+        .and_then(normalize_setting)
         .or_else(|| {
-            fallback.and_then(|name| {
-                std::env::var(name)
-                    .ok()
-                    .or_else(|| bundled_public_setting(name).map(str::to_owned))
-            })
+            bundled_public_setting(name)
+                .map(str::to_owned)
+                .and_then(normalize_setting)
         })
-        .map(|value| {
-            value
-                .trim()
-                .trim_matches(|character| character == '"' || character == '\'')
-                .trim()
-                .to_string()
-        })
-        .filter(|value| !value.is_empty())
+}
+
+fn required_setting(primary: &str, fallback: Option<&str>, label: &str) -> Result<String, String> {
+    read_setting(primary)
+        .or_else(|| fallback.and_then(read_setting))
         .ok_or_else(|| format!("{label} is not configured. Set {primary} before starting the app."))
 }
 
