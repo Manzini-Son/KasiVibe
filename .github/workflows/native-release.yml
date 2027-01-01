@@ -238,6 +238,32 @@ jobs:
             echo "Tag $RELEASE_TAG must match Cargo package version v$version." >&2
             exit 1
           fi
-          gh release create "$RELEASE_TAG" release-assets/* \
-            --title "KasiVibe-Slint $version" \
-            --generate-notes
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No release assets were downloaded." >&2
+            exit 1
+          fi
+
+          upload_assets() {
+            local existing_assets
+            existing_assets="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
+            for asset in "${assets[@]}"; do
+              name="$(basename "$asset")"
+              if ! grep -Fxq "$name" <<<"$existing_assets"; then
+                if ! gh release upload "$RELEASE_TAG" "$asset"; then
+                  existing_assets="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
+                  grep -Fxq "$name" <<<"$existing_assets" || return 1
+                fi
+              fi
+            done
+          }
+
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            if ! gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --title "KasiVibe-Slint $version" \
+              --generate-notes; then
+              gh release view "$RELEASE_TAG" >/dev/null 2>&1 || exit 1
+            fi
+          fi
+          upload_assets
