@@ -368,7 +368,14 @@ fn required_setting(primary: &str, fallback: Option<&str>, label: &str) -> Resul
                     .or_else(|| bundled_public_setting(name).map(str::to_owned))
             })
         })
-        .filter(|value| !value.trim().is_empty())
+        .map(|value| {
+            value
+                .trim()
+                .trim_matches(|character| character == '"' || character == '\'')
+                .trim()
+                .to_string()
+        })
+        .filter(|value| !value.is_empty())
         .ok_or_else(|| format!("{label} is not configured. Set {primary} before starting the app."))
 }
 
@@ -461,7 +468,7 @@ fn is_supabase_configured() -> bool {
 
 fn sign_in_and_load_feed(email: &str, password: &str) -> Result<FeedData, String> {
     let (supabase_url, publishable_key, client) = supabase_client()?;
-    let auth_response = client
+    let response = client
         .post(format!("{supabase_url}/auth/v1/token?grant_type=password"))
         .header("apikey", &publishable_key)
         .json(&serde_json::json!({
@@ -469,9 +476,24 @@ fn sign_in_and_load_feed(email: &str, password: &str) -> Result<FeedData, String
             "password": password,
         }))
         .send()
-        .map_err(|error| format!("Could not connect to Supabase Auth: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("Sign-in failed: {error}"))?
+        .map_err(|error| format!("Could not connect to Supabase Auth: {error}"))?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body = response.text().unwrap_or_default();
+        let detail = serde_json::from_str::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|json| {
+                json.get("error_description")
+                    .or_else(|| json.get("msg"))
+                    .or_else(|| json.get("message"))
+                    .and_then(|value| value.as_str())
+                    .map(str::to_owned)
+            })
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| format!("HTTP {status}"));
+        return Err(format!("Sign-in failed: {detail}"));
+    }
+    let auth_response = response
         .json::<AuthResponse>()
         .map_err(|error| format!("Could not read the sign-in response: {error}"))?;
 
