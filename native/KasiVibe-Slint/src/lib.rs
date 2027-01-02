@@ -896,7 +896,7 @@ fn sign_up_or_require_confirmation(
     validate_signup_details(display_name, kasi, date_of_birth, accepted_terms)?;
 
     let (supabase_url, publishable_key, client) = supabase_client()?;
-    let response = client
+    let http_response = client
         .post(format!("{supabase_url}/auth/v1/signup"))
         .header("apikey", &publishable_key)
         .json(&serde_json::json!({
@@ -911,9 +911,24 @@ fn sign_up_or_require_confirmation(
             }
         }))
         .send()
-        .map_err(|error| format!("Could not connect to Supabase Auth: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("Sign-up failed: {error}"))?
+        .map_err(|error| format!("Could not connect to Supabase Auth: {error}"))?;
+    if !http_response.status().is_success() {
+        let status = http_response.status();
+        let body = http_response.text().unwrap_or_default();
+        let detail = serde_json::from_str::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|json| {
+                json.get("error_description")
+                    .or_else(|| json.get("msg"))
+                    .or_else(|| json.get("message"))
+                    .and_then(|value| value.as_str())
+                    .map(str::to_owned)
+            })
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| format!("HTTP {status}"));
+        return Err(format!("Sign-up failed: {detail}"));
+    }
+    let response = http_response
         .json::<SignupResponse>()
         .map_err(|error| format!("Could not read the sign-up response: {error}"))?;
 
@@ -2950,16 +2965,12 @@ fn load_saved_auth_session(session_path: &Path) -> Result<Option<AuthSession>, S
 }
 
 fn restore_auth_session(session: AuthSession) -> Result<FeedData, String> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|error| format!("Could not initialize Supabase client: {error}"))?;
+    let (supabase_url, publishable_key, client) = supabase_client()?;
     let response = client
         .post(format!(
-            "{}/auth/v1/token?grant_type=refresh_token",
-            session.supabase_url
+            "{supabase_url}/auth/v1/token?grant_type=refresh_token"
         ))
-        .header("apikey", &session.publishable_key)
+        .header("apikey", &publishable_key)
         .json(&serde_json::json!({ "refresh_token": session.refresh_token }))
         .send()
         .map_err(|error| format!("Could not restore the saved sign-in: {error}"))?
@@ -2967,12 +2978,7 @@ fn restore_auth_session(session: AuthSession) -> Result<FeedData, String> {
         .map_err(|error| format!("Could not restore the saved sign-in: {error}"))?
         .json::<AuthResponse>()
         .map_err(|error| format!("Could not read the restored sign-in: {error}"))?;
-    load_feed_for_session(
-        session.supabase_url,
-        session.publishable_key,
-        client,
-        response,
-    )
+    load_feed_for_session(supabase_url, publishable_key, client, response)
 }
 
 fn remove_saved_auth_session(session_path: Option<&Path>) -> Result<(), String> {
